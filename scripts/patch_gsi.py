@@ -22,6 +22,7 @@ from binary_patches import patch_app_process64, process_target
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+MODE_FILE_600 = "0100600"
 MODE_FILE_644 = "0100644"
 MODE_FILE_755 = "0100755"
 MODE_DIR_755 = "040755"
@@ -86,8 +87,9 @@ class DebugFsExt4:
         remote_path: str,
         mode: str = MODE_FILE_644,
         selinux: str = "u:object_r:system_file:s0",
+        gid: int = 0,
     ) -> None:
-        print(f"  -> install {remote_path} (mode={mode}, context={selinux})")
+        print(f"  -> install {remote_path} (mode={mode}, gid={gid}, context={selinux})")
         if self.dry_run:
             return
         parent = str(Path(remote_path).parent)
@@ -101,8 +103,8 @@ class DebugFsExt4:
             [
                 f"write {local_path} {remote_path}",
                 f"sif {remote_path} mode {mode}",
-                f"sif {remote_path} uid 0",
-                f"sif {remote_path} gid 0",
+                "sif {0} uid 0".format(remote_path),
+                f"sif {remote_path} gid {gid}",
                 f"ea_set -f {xattr_file} {remote_path} security.selinux",
             ]
         )
@@ -288,7 +290,16 @@ def main() -> int:
     parser.add_argument("--netd-resolv", type=Path, help="Optional pre-extracted libnetd_resolv.so from tethering APEX")
     parser.add_argument("--skip-virt", action="store_true", help="Skip Patch #7 com.android.virt flattening")
     parser.add_argument("--skip-gms", action="store_true", help="Skip Patch #9 GMS APEX unpacking")
-    parser.add_argument("--enable-adb-root", action="store_true", help="Set ro.debuggable=1 in /system/build.prop (default: unchanged)")
+    parser.add_argument(
+        "--trim-unused-vndk",
+        action="store_true",
+        help="Remove unused VNDK v29..v34 APEXes to fit within 2.765 GiB /system",
+    )
+    parser.add_argument(
+        "--enable-adb-root",
+        action="store_true",
+        help="Set ro.debuggable=1 and ro.adb.secure=0 in build.prop files",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Validate image & patches without writing")
     args = parser.parse_args()
 
@@ -322,6 +333,23 @@ def main() -> int:
         tmp = Path(td)
         ext4 = DebugFsExt4(work_img, tmp, dry_run=args.dry_run)
 
+        def replace_exact_line(remote_path: str, old_str: str, new_str: str, mode: str) -> None:
+            local = tmp / Path(remote_path).name
+            ext4.dump(remote_path, local)
+            content = local.read_text()
+            if old_str in content:
+                local.write_text(content.replace(old_str, new_str, 1))
+                ext4.write_file(local, remote_path, mode)
+            elif new_str in content:
+                print(f"  -> {remote_path} already updated")
+            else:
+                print(f"  WARNING: '{old_str}' not found in {remote_path}", file=sys.stderr)
+
+        if args.trim_unused_vndk:
+            print("=== [Pre-step] Trimming unused VNDK v29..v34 APEXes ===")
+            for ver in (29, 30, 31, 32, 33, 34):
+                ext4.remove_if_exists(f"/system/system_ext/apex/com.android.vndk.v{ver}.apex")
+
         print("=== [Patches #1-#3, #10] Core system binaries & app_process64 ===")
         bin_map: List[Tuple[str, str, str]] = [
             ("init", "/system/bin/init", "u:object_r:init_exec:s0"),
@@ -339,7 +367,16 @@ def main() -> int:
             )
             if not ok:
                 raise SystemExit(f"Binary patch check failed on {remote}")
-            ext4.write_file(local, remote, MODE_FILE_755, ctx)
+            ext4.write_file(local, remote, MODE_FILE_755, ctx, gid=2000)
+
+        print("=== [Patch #3b] /system/etc/init/hw/init.rc apexd encryption=None ===")
+        if ext4.exists("/system/etc/init/hw/init.rc"):
+            replace_exact_line(
+                "/system/etc/init/hw/init.rc",
+                "mkdir /data/apex/decompressed 0755 root system encryption=Require",
+                "mkdir /data/apex/decompressed 0755 root system encryption=None",
+                MODE_FILE_644,
+            )
 
         print("=== [Patch #10] ShadowCallStack x18 guard ===")
         ext4.write_file(scs_restore, "/system/lib64/libscs_restore.so", MODE_FILE_644, "u:object_r:system_lib_file:s0")
@@ -357,7 +394,7 @@ def main() -> int:
         if resolv_local.is_file():
             if not process_target("libnetd_resolv", resolv_local, apply=not args.dry_run):
                 raise SystemExit("Binary patch check failed on libnetd_resolv.so")
-            ext4.write_file(resolv_local, "/system/phh/libnetd_resolv.so", MODE_FILE_644, "u:object_r:system_file:s0")
+            ext4.write_file(resolv_local, "/system/phh/libnetd_resolv.so", MODE_FILE_644, "u:object_r:system_lib_file:s0")
         else:
             print(
                 "  WARNING: Could not extract libnetd_resolv.so from tethering APEX "
@@ -391,6 +428,7 @@ def main() -> int:
             "/system/bin/hw/android.hardware.audio@5.0-bridge",
             MODE_FILE_755,
             "u:object_r:hal_audio_sysbta_exec:s0",
+            gid=2000,
         )
         # Ensure deprecated Patch #8 null audio HAL artifact is absent
         ext4.remove_if_exists("/system/lib64/hw/audio.null.default.so")
@@ -416,11 +454,12 @@ def main() -> int:
                 fc_local,
                 "/system/system_ext/etc/selinux/system_ext_file_contexts",
                 MODE_FILE_644,
+                "u:object_r:file_contexts_file:s0",
             )
         else:
             print("  -> system_ext_file_contexts already contains Kirin 970 contexts")
 
-        print("=== [Patches #5, #6] mediacodec.policy, rw-system.sh & vndk-detect ===")
+        print("=== [Patches #5, #6] mediacodec.policy, rw-system.sh, vndk-detect & build.prop ===")
         mc_local = tmp / "mediacodec.policy"
         ext4.dump("/system/etc/seccomp_policy/mediacodec.policy", mc_local)
         if apply_unified_patch_fallback(
@@ -428,7 +467,12 @@ def main() -> int:
             REPO_ROOT / "patches/seccomp/mediacodec.policy.patch",
             tmp / "mc_work.policy",
         ):
-            ext4.write_file(mc_local, "/system/etc/seccomp_policy/mediacodec.policy", MODE_FILE_644)
+            ext4.write_file(
+                mc_local,
+                "/system/etc/seccomp_policy/mediacodec.policy",
+                MODE_FILE_644,
+                "u:object_r:system_seccomp_policy_file:s0",
+            )
 
         rw_local = tmp / "rw-system.sh"
         ext4.dump("/system/bin/rw-system.sh", rw_local)
@@ -437,7 +481,7 @@ def main() -> int:
             REPO_ROOT / "patches/rw-system/rw-system-kirin970.patch",
             tmp / "rw_work.sh",
         ):
-            ext4.write_file(rw_local, "/system/bin/rw-system.sh", MODE_FILE_755)
+            ext4.write_file(rw_local, "/system/bin/rw-system.sh", MODE_FILE_755, "u:object_r:phhsu_exec:s0", gid=2000)
 
         vd_local = tmp / "vndk-detect"
         ext4.dump("/system/bin/vndk-detect", vd_local)
@@ -446,20 +490,33 @@ def main() -> int:
             REPO_ROOT / "patches/rw-system/vndk-detect-kirin970.patch",
             tmp / "vd_work.sh",
         ):
-            ext4.write_file(vd_local, "/system/bin/vndk-detect", MODE_FILE_755)
+            ext4.write_file(vd_local, "/system/bin/vndk-detect", MODE_FILE_755, "u:object_r:vndk_detect_exec:s0", gid=2000)
+
+        if ext4.exists("/system/product/etc/build.prop"):
+            replace_exact_line(
+                "/system/product/etc/build.prop",
+                "ro.dalvik.vm.enable_uffd_gc=true",
+                "ro.dalvik.vm.enable_uffd_gc=false",
+                MODE_FILE_600,
+            )
 
         if args.enable_adb_root:
-            bp_local = tmp / "build.prop"
-            ext4.dump("/system/build.prop", bp_local)
-            bp_text = bp_local.read_text()
-            if "ro.debuggable=0" in bp_text:
-                bp_local.write_text(bp_text.replace("ro.debuggable=0", "ro.debuggable=1", 1))
-                ext4.write_file(bp_local, "/system/build.prop", MODE_FILE_644)
-            else:
-                print("  -> /system/build.prop already has ro.debuggable != 0")
+            replace_exact_line(
+                "/system/build.prop",
+                "ro.debuggable=0",
+                "ro.debuggable=1",
+                MODE_FILE_600,
+            )
+            if ext4.exists("/system/system_ext/etc/build.prop"):
+                replace_exact_line(
+                    "/system/system_ext/etc/build.prop",
+                    "ro.adb.secure=1",
+                    "ro.adb.secure=0",
+                    MODE_FILE_600,
+                )
 
         if not args.skip_virt and ext4.exists("/system/apex/com.android.virt.apex"):
-            print("=== [Patch #7] Unpack com.android.virt classpath JARs ===")
+            print("=== [Patch #7] Unpack com.android.virt classpath JARs & remove APEX ===")
             virt_apex = tmp / "com.android.virt.apex"
             ext4.dump("/system/apex/com.android.virt.apex", virt_apex)
             vroot = extract_from_apex_or_capex(
@@ -489,6 +546,7 @@ def main() -> int:
                     ext4.dump(f"/system/etc/classpaths/{pb}", cur_pb)
                     patch_virt_protobuf(cur_pb, vroot / f"etc/classpaths/{pb}", new_pb)
                     ext4.write_file(new_pb, f"/system/etc/classpaths/{pb}", MODE_FILE_644)
+                ext4.remove_if_exists("/system/apex/com.android.virt.apex")
             else:
                 print("  WARNING: Could not extract EROFS payload from com.android.virt.apex; skipping #7.", file=sys.stderr)
 
@@ -507,10 +565,10 @@ def main() -> int:
             )
             apk = groot / "priv-app/PrebuiltGmsCoreVic@361800000/PrebuiltGmsCoreVic.apk" if groot else None
             if apk and apk.is_file():
-                ext4.ensure_dir("/system/product/priv-app/PrebuiltGmsCoreVic@361800000")
+                ext4.ensure_dir("/system/product/priv-app/PrebuiltGmsCoreVic")
                 ext4.write_file(
                     apk,
-                    "/system/product/priv-app/PrebuiltGmsCoreVic@361800000/PrebuiltGmsCoreVic.apk",
+                    "/system/product/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk",
                     MODE_FILE_644,
                 )
                 ext4.write_file(
