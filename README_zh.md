@@ -25,14 +25,15 @@
 | **启动链（`init` / `vold` / `apexd`）** | ✅ 正常 | 二进制绕过补丁（#1–#3）+ 华为 `/sec_storage` init 与 `rw-system.sh`（#5） |
 | **Wi-Fi / 蜂窝网络 / DNS / VPN** | ✅ 正常 | `libnetd_resolv.so` eBPF 桩补丁（#4），在 `load-bpf-programs` 阶段 bind-mount 覆盖 |
 | **本地音频（扬声器、麦克风、音效）** | ✅ 正常 | 零 CFI 进程外 C 语言 `/dev/hwbinder` HIDL `5.0 <-> 4.0` 桥接服务（#12） |
-| **基带通信 / RIL（`IRadio`）** | ✅ 已绑定（`1.4`） | 零 CFI 进程外 C 语言 `/dev/hwbinder` HIDL `1.4 <-> 1.1` 桥接服务（#13）；已正常读取双卡巴龙基带版本与卡槽状态（无卡 `SIM_ABSENT` 已验；实卡通话/流量待用户插卡实测） |
+| **基带通信 / RIL（`IRadio` 与 `IRadioIms`）** | ✅ 正常 | 零 CFI 进程外 C 语言 `/dev/hwbinder` HIDL `1.4 <-> 1.1` 桥接服务（#13），含厂商 `IRadioIms` VoLTE 通话桥接与 IMS 短信 `RadioTechnologyFamily` 枚举重映射 |
 | **CPU 空闲功耗与温控** | ✅ 正常 | 禁用 MTK 专用 `power-mode-monitor.sh`（#14）并消除 `PhoneSwitcher` 死循环，整机空闲率恢复至 `~98%` |
 | **蓝牙（Bluetooth）** | ✅ 正常 | 向 `app_process64` 注入 `libscs_restore.so`，在 `fork()` 前后恢复被旧 Mali 驱动破坏的 `x18` ShadowCallStack 指针（#10） |
 | **硬件 Widevine DRM 1.1** | ✅ 正常 | 隔离 32 位 `libdexfile.so` ABI 桩库（#11）+ Bionic 优先 `LD_LIBRARY_PATH` 排序 + VNDK v28 |
 | **Google 基础服务（GMS）** | ✅ 正常 | 将 `gmssystem` APEX 解包平铺至 `/system/product/priv-app`，绕过 4.9 内核 loop 挂载限制（#9） |
 | **硬件媒体编解码（`mediacodec`）** | ✅ 正常 | 展开 `@include crash_dump.arm.policy` 并移除 4.9 seccomp 不兼容的 `getrandom: 1`（#6） |
 | **相机 / 传感器 / 指纹** | ✅ 正常 | 后置/前置双摄（`2` 个摄像头 ID）、`19` 个硬件传感器、指纹识别 HAL（零崩溃） |
-| **USB ADB / MTP** | ✅ 正常 | ConfigFS + `rw-system.sh` 修复 `/dev/block/sdd19` `misc_block_device` SELinux 标签（#5） |
+| **USB ADB / MTP** | ✅ 正常 | `init.usb.configfs.rc` 切换前解绑 `UDC "none"` 并清理 `f1/f2/f3`，`init.huawei.kirin970.rc` 恢复 `stop adbd` 竞态，`rw-system.sh` 兜底 `none` 状态并修复 `/dev/block/sdd19` `misc_block_device` 标签（#5） |
+| **Passkey / 凭据管理器** | ✅ 正常 | 通过 `kirin970-post-boot.sh` 初始化默认 GMS CredMan / Autofill 提供商（不覆盖用户自定义配置）（#5） |
 
 ---
 
@@ -44,7 +45,7 @@
 | **#2** | `/system/bin/vold` | 绕过缺少 `/metadata` 分区及 storage checkpoint 导致的启动崩溃 | `scripts/binary_patches.py`（`vold`） |
 | **#3** | `/system/bin/apexd` | 跳过 Linux 4.9.148 下 APEX dm-verity 根摘要校验失败 | `scripts/binary_patches.py`（`apexd`） |
 | **#4** | `libnetd_resolv.so` | 将依赖高版本内核 eBPF 的两个 cgroup/socket 校验直接返回 0 并于启动期 bind-mount | `scripts/binary_patches.py`（`libnetd_resolv`） |
-| **#5** | `init.huawei.kirin970.rc`、SELinux、`rw-system.sh`、`vndk-detect` | 创建 `/modem_log`、`/preavs`、`/splash2` 挂载点，挂载 `/sec_storage`、建全华为 `/data` 目录、在 4.9 上关闭 FUSE-BPF、增强 `vndk-detect` 与 `sdd19` 标签（预留可选 `/system/phh/libSmartAE.so` 挂钩），并追加 150 条麒麟 + 桥接 CIL 策略 | `patches/init/`、`patches/selinux/`、`patches/rw-system/` |
+| **#5** | `init.huawei.kirin970.rc`、SELinux、`rw-system.sh`、`vndk-detect`、`init.usb.configfs.rc` | 创建 `/modem_log`、`/preavs`、`/splash2` 挂载点，挂载 `/sec_storage`、建全华为 `/data` 目录、在 4.9 上关闭 FUSE-BPF、增强 `vndk-detect` 与 `sdd19` 标签（预留可选 `/system/phh/libSmartAE.so` 挂钩）、补全 USB ConfigFS 清理（`UDC "none"` + `rm f1/f2/f3`）与 `adbd` 竞态恢复及 `persist.sys.usb.config=none` 兜底、通过 `kirin970-post-boot.sh` 初始化默认 GMS CredMan/Autofill 提供商，并追加麒麟 + 桥接 CIL 策略（含 `default_hisi_hwservice`） | `patches/init/`、`patches/selinux/`、`patches/rw-system/`、`patches/usb/` |
 | **#6** | `mediacodec.policy` | 内联 `crash_dump.arm.policy` 的 17 条系统调用并移除 `getrandom: 1` | `patches/seccomp/mediacodec.policy.patch` |
 | **#7** | `com.android.virt.apex` | 解包 `framework-virtualization.jar` 与 `service-virtualization.jar` 到 `/system/framework/` 并改写 protobuf 类路径 | `scripts/patch_gsi.py` |
 | **#8** | ~~空音频占位~~ | **已被 #12 彻底取代并移除**，无需任何静音伪 HAL | — |
@@ -52,7 +53,7 @@
 | **#10** | 蓝牙（`app_process64` + `libscs_restore.so`） | 在 Android 10 之前的闭源 `libGLES_mali.so` 污染 `x18` 后，于每次 `fork()` 自动恢复 `app_process64` 的 16 KiB ShadowCallStack | `src/scs-restore/` + `patchelf` |
 | **#11** | Widevine DRM 1.1（`libdexfile.so` 桩） | 为 `/vendor/preavs/lib/libunwindstack.so` 在隔离目录提供 8 个 32 位 `art::` ABI 导出符号，并按 Bionic → preavs → VNDK v28 → stub 排序 `LD_LIBRARY_PATH` | `src/widevine-libdexfile-stub/`、`patches/init/` |
 | **#12** | 本地真音频（`android.hardware.audio@5.0-bridge`） | 自研零 CFI 依赖纯 C 进程外 `/dev/hwbinder` 桥接器，将 Android 17 Audio/Effect `@5.0` 调用实时翻译为原厂 `@4.0` HAL（含 `SinkMetadata` 64B→8B 重打包） | `src/audio-hidl5-to-4-bridge/`、`patches/vintf/`、`patches/selinux/` |
-| **#13** | 基带 RIL 桥接（`android.hardware.radio@1.4-bridge`） | 自研零 CFI 依赖纯 C 进程外 `/dev/hwbinder` 桥接器，将 Android 17 `@1.4` `IRadio`/`IRadioResponse`/`IRadioIndication` 实时翻译为原厂 `@1.1` HAL（`slot1`/`slot2`），彻底消除 `RADIO_NOT_AVAILABLE` 与 `PhoneSwitcher` 180% 死循环 | `src/radio-hidl14-to-11-bridge/`、`patches/vintf/`、`patches/selinux/`、`patches/init/` |
+| **#13** | 基带 RIL 桥接（`android.hardware.radio@1.4-bridge`） | 自研零 CFI 依赖纯 C 进程外 `/dev/hwbinder` 桥接器，将 Android 17 `@1.4` `IRadio`/`IRadioResponse`/`IRadioIndication` 实时翻译为原厂 `@1.1` HAL（`slot1`/`slot2`），桥接厂商 `IRadioIms`（`rildi`/`rildi2`）解决 VoLTE 通话，并重映射 IMS 短信 `RadioTechnologyFamily`（`1/2 <-> 0/1`） | `src/radio-hidl14-to-11-bridge/`、`patches/vintf/`、`patches/selinux/`、`patches/init/` |
 | **#14** | `/system/bin/power-mode-monitor.sh` | 在 `kirin970`/`hi3670` 上提前退出，防止该 MTK 专用脚本反复全量拉取 `logcat -b all -d -e setMode` 吃满单核并拖慢 `logd` | `patches/rw-system/power-mode-monitor-kirin970.patch` |
 
 ---

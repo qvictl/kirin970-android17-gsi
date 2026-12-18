@@ -25,14 +25,15 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL bridges (
 | **Boot / `init` / `vold` / `apexd`** | ✅ Working | Verified binary patches (#1–#3) + Kirin `/sec_storage` init & `rw-system.sh` (#5) |
 | **Wi-Fi / Mobile / DNS / VPN** | ✅ Working | `libnetd_resolv.so` eBPF stub (#4) bind-mounted on `load-bpf-programs` |
 | **Local Audio (Speaker, Mic, Effects)** | ✅ Working | Custom zero-CFI C `/dev/hwbinder` HIDL `5.0 <-> 4.0` daemon bridge (#12) |
-| **Telephony / RIL (`IRadio`)** | ✅ Bound (`1.4`) | Custom zero-CFI C `/dev/hwbinder` HIDL `1.4 <-> 1.1` bridge (#13); stock Balong baseband & DSDS slots initialized cleanly (`SIM_ABSENT` verified; live SIM call/LTE check recommended) |
+| **Telephony / RIL (`IRadio` & `IRadioIms`)** | ✅ Working | Custom zero-CFI C `/dev/hwbinder` HIDL `1.4 <-> 1.1` bridge (#13) + vendor `IRadioIms` VoLTE call bridging & IMS SMS `RadioTechnologyFamily` remap |
 | **CPU Idle & Thermals** | ✅ Working | MTK `power-mode-monitor.sh` guard (#14) + RIL bridge (#13) eliminate ~330% idle spin (`~98%` idle) |
 | **Bluetooth** | ✅ Working | `libscs_restore.so` `x18` ShadowCallStack restoration in `app_process64` (#10) |
 | **Hardware Widevine DRM 1.1** | ✅ Working | Isolated 32-bit `libdexfile.so` ABI stub (#11) + Bionic-first `LD_LIBRARY_PATH` + VNDK v28 |
 | **Google Mobile Services (GMS)** | ✅ Working | Unpacked `gmssystem` APEX into `/system/product/priv-app` without loop mount (#9) |
 | **Hardware Video Codecs (`mediacodec`)** | ✅ Working | Flattened `crash_dump.arm.policy` & removed unsupported `getrandom: 1` (#6) |
 | **Camera / Sensors / Fingerprint** | ✅ Working | Camera HAL (`2` IDs), `19` sensors, Fingerprint HAL (`0` crashes) |
-| **USB ADB / MTP** | ✅ Working | ConfigFS + `sdd19` `misc_block_device` context fix in `rw-system.sh` (#5) |
+| **USB ADB / MTP** | ✅ Working | ConfigFS clean teardown (`UDC "none"` + `rm f1/f2/f3`), `stop adbd` race recovery, `persist.sys.usb.config=none` guard, & `sdd19` `misc_block_device` context fix (#5) |
+| **Passkeys / Credential Manager** | ✅ Working | Default GMS CredMan / Autofill initialization via `kirin970-post-boot.sh` (#5) without overwriting user choices |
 
 ---
 
@@ -44,7 +45,7 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL bridges (
 | **2** | `/system/bin/vold` | Bypasses `/metadata` & storage checkpoint aborts (no `/metadata` partition on Kirin 970) | `scripts/binary_patches.py` (`--target vold`) |
 | **3** | `/system/bin/apexd` | Skips APEX dm-verity root digest mismatch on Linux 4.9.148 | `scripts/binary_patches.py` (`--target apexd`) |
 | **4** | `libnetd_resolv.so` | Stubs two eBPF cgroup/socket checks unsupported on Linux 4.9.148; bind-mounted over `/apex/com.android.tethering/lib64/libnetd_resolv.so` | `scripts/binary_patches.py` (`--target libnetd_resolv`) |
-| **5** | `init.huawei.kirin970.rc`, SELinux, `rw-system.sh`, `vndk-detect` | Creates `/modem_log`, `/preavs`, `/splash2` mountpoints, mounts `/sec_storage`, creates Huawei `/data` dirs, disables FUSE-BPF on 4.9, fixes `vndk-detect` & `sdd19` label (with optional `/system/phh/libSmartAE.so` hook), and appends 150 Kirin + bridge CIL rules | `patches/init/`, `patches/selinux/`, `patches/rw-system/` |
+| **5** | `init.huawei.kirin970.rc`, SELinux, `rw-system.sh`, `vndk-detect`, `init.usb.configfs.rc` | Creates `/modem_log`, `/preavs`, `/splash2` mountpoints, mounts `/sec_storage`, creates Huawei `/data` dirs, disables FUSE-BPF on 4.9, fixes `vndk-detect` & `sdd19` label (with optional `/system/phh/libSmartAE.so` hook), adds USB ConfigFS teardown (`UDC "none"` + `rm f1/f2/f3`) + `adbd` race recovery + `persist.sys.usb.config=none` guard, initializes default GMS CredMan/Autofill providers via `kirin970-post-boot.sh`, and appends Kirin + bridge CIL rules (incl. `default_hisi_hwservice`) | `patches/init/`, `patches/selinux/`, `patches/rw-system/`, `patches/usb/` |
 | **6** | `mediacodec.policy` | Flattens `@include crash_dump.arm.policy` and removes `getrandom: 1` for minijail on 4.9 | `patches/seccomp/mediacodec.policy.patch` |
 | **7** | `com.android.virt.apex` | Extracts `framework-virtualization.jar` & `service-virtualization.jar` to `/system/framework/` and updates protobuf classpaths | `scripts/patch_gsi.py` |
 | **8** | ~~Null Audio HAL~~ | **Superseded and removed by Patch #12** (no dummy audio shim needed) | — |
@@ -52,7 +53,7 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL bridges (
 | **10** | Bluetooth (`app_process64` + `libscs_restore.so`) | Restores AArch64 ShadowCallStack pointer `x18` across `fork()` after legacy pre-A10 `libGLES_mali.so` preload clobbers `x18` | `src/scs-restore/` + `patchelf` |
 | **11** | Widevine DRM 1.1 (`libdexfile.so` stub) | Supplies isolated 32-bit `art::` ABI symbols for legacy `/vendor/preavs/lib/libunwindstack.so` and orders `LD_LIBRARY_PATH` so ART & `libdl.so` are never shadowed | `src/widevine-libdexfile-stub/` + `patches/init/` |
 | **12** | Local Audio (`android.hardware.audio@5.0-bridge`) | Standalone zero-CFI C `/dev/hwbinder` bridge translating Android 17 `@5.0` Audio & Effect calls to stock vendor `@4.0` HALs (including 64B→8B `SinkMetadata` translation) | `src/audio-hidl5-to-4-bridge/`, `patches/vintf/`, `patches/selinux/` |
-| **13** | Telephony / RIL (`android.hardware.radio@1.4-bridge`) | Standalone zero-CFI C `/dev/hwbinder` bridge translating Android 17 `@1.4` `IRadio`/`IRadioResponse`/`IRadioIndication` calls to stock vendor `@1.1` HALs (`slot1`/`slot2`), eliminating `RADIO_NOT_AVAILABLE` & 180% `PhoneSwitcher` spin | `src/radio-hidl14-to-11-bridge/`, `patches/vintf/`, `patches/selinux/`, `patches/init/` |
+| **13** | Telephony / RIL (`android.hardware.radio@1.4-bridge`) | Standalone zero-CFI C `/dev/hwbinder` bridge translating Android 17 `@1.4` `IRadio`/`IRadioResponse`/`IRadioIndication` calls to stock vendor `@1.1` HALs (`slot1`/`slot2`), bridging VoLTE calls via vendor `IRadioIms` (`rildi`/`rildi2`), and remapping IMS SMS `RadioTechnologyFamily` (`1/2 <-> 0/1`) | `src/radio-hidl14-to-11-bridge/`, `patches/vintf/`, `patches/selinux/`, `patches/init/` |
 | **14** | `/system/bin/power-mode-monitor.sh` | Early-exits on `kirin970`/`hi3670` so the MTK-only monitor cannot spin a core running `logcat -b all -d -e setMode` | `patches/rw-system/power-mode-monitor-kirin970.patch` |
 
 ---

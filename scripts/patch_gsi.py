@@ -418,6 +418,13 @@ def main() -> int:
             MODE_FILE_644,
         )
         ext4.write_file(
+            REPO_ROOT / "patches/init/kirin970-post-boot.sh",
+            "/system/bin/kirin970-post-boot.sh",
+            MODE_FILE_755,
+            "u:object_r:phhsu_exec:s0",
+            gid=2000,
+        )
+        ext4.write_file(
             REPO_ROOT / "patches/vintf/audio_hidl5_bridge.xml",
             "/system/etc/vintf/manifest/audio_hidl5_bridge.xml",
             MODE_FILE_644,
@@ -456,17 +463,20 @@ def main() -> int:
         ext4.dump("/system/system_ext/etc/selinux/system_ext_sepolicy.cil", cil_local)
         cil_patch = (REPO_ROOT / "patches/selinux/kirin970_a17.cil").read_text()
         radio_marker = ";; Kirin 970 Android 17 radio HIDL 1.4->1.1 bridge"
+        hisi_ims_rule = "(allow hal_radio_bridge default_hisi_hwservice (hwservice_manager (find)))"
+        cil_changed = False
         if append_if_missing(cil_local, cil_patch, "(allow phhsu_daemon logcat_exec"):
-            ext4.write_file(
+            cil_changed = True
+        else:
+            if radio_marker in cil_patch and append_if_missing(
                 cil_local,
-                "/system/system_ext/etc/selinux/system_ext_sepolicy.cil",
-                MODE_FILE_644,
-            )
-        elif radio_marker in cil_patch and append_if_missing(
-            cil_local,
-            cil_patch[cil_patch.index(radio_marker):],
-            "(type hal_radio_bridge)",
-        ):
+                cil_patch[cil_patch.index(radio_marker):],
+                "(type hal_radio_bridge)",
+            ):
+                cil_changed = True
+            if append_if_missing(cil_local, hisi_ims_rule + "\n", hisi_ims_rule):
+                cil_changed = True
+        if cil_changed:
             ext4.write_file(
                 cil_local,
                 "/system/system_ext/etc/selinux/system_ext_sepolicy.cil",
@@ -535,6 +545,21 @@ def main() -> int:
                 tmp / "pm_work.sh",
             ):
                 ext4.write_file(pm_local, "/system/bin/power-mode-monitor.sh", MODE_FILE_755, "u:object_r:system_file:s0", gid=2000)
+
+        if ext4.exists("/system/etc/init/hw/init.usb.configfs.rc"):
+            usb_local = tmp / "init.usb.configfs.rc"
+            ext4.dump("/system/etc/init/hw/init.usb.configfs.rc", usb_local)
+            if apply_unified_patch_fallback(
+                usb_local,
+                REPO_ROOT / "patches/usb/init.usb.configfs.patch",
+                tmp / "usb_work.rc",
+            ):
+                ext4.write_file(
+                    usb_local,
+                    "/system/etc/init/hw/init.usb.configfs.rc",
+                    MODE_FILE_644,
+                    "u:object_r:system_file:s0",
+                )
 
         if ext4.exists("/system/product/etc/build.prop"):
             replace_exact_line(

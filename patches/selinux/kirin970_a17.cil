@@ -177,3 +177,4 @@
 (allow hwservicemanager hal_radio_bridge (dir (search)))
 (allow hwservicemanager hal_radio_bridge (file (read map open)))
 (allow hwservicemanager hal_radio_bridge (process (getattr)))
+(allow hal_radio_bridge default_hisi_hwservice (hwservice_manager (find)))

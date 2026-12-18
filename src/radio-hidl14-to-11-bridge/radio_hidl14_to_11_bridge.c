@@ -288,19 +288,35 @@ struct binder_version {
 #define TOK_RADIO_RESP_1_4 "android.hardware.radio@1.4::IRadioResponse"
 #define TOK_RADIO_IND_1_0 "android.hardware.radio@1.0::IRadioIndication"
 #define TOK_RADIO_IND_1_4 "android.hardware.radio@1.4::IRadioIndication"
+#define TOK_HW_RADIO_IMS_1_0 "vendor.huawei.hardware.radio.ims@1.0::IRadioIms"
+#define TOK_HW_RADIO_IMS_RESP_1_0 "vendor.huawei.hardware.radio.ims@1.0::IRadioImsResponse"
+#define TOK_HW_RADIO_IMS_IND_1_0 "vendor.huawei.hardware.radio.ims@1.0::IRadioImsIndication"
 
 /* IRadio 1.0..1.4 transaction codes */
 #define TX_RADIO_SET_RESPONSE_FUNCTIONS 1U
 #define TX_RADIO_DIAL 11U
+#define TX_RADIO_HANGUP 13U
+#define TX_RADIO_HANGUP_WAITING_OR_BG 14U
+#define TX_RADIO_HANGUP_FG_RESUME_BG 15U
+#define TX_RADIO_SWITCH_WAITING_OR_HOLDING 16U
+#define TX_RADIO_REJECT_CALL 18U
+#define TX_RADIO_GET_LAST_CALL_FAIL_CAUSE 19U
 #define TX_RADIO_GET_SIGNAL_STRENGTH 20U
+#define TX_RADIO_SEND_DTMF 25U
 #define TX_RADIO_SETUP_DATA_CALL 28U
 #define TX_RADIO_ICC_IO_FOR_APP 29U
+#define TX_RADIO_ACCEPT_CALL 39U
 #define TX_RADIO_DEACTIVATE_DATA_CALL 40U
+#define TX_RADIO_START_DTMF 48U
+#define TX_RADIO_STOP_DTMF 49U
+#define TX_RADIO_SET_MUTE 52U
 #define TX_RADIO_SET_PREF_NW_TYPE 65U
 #define TX_RADIO_GET_PREF_NW_TYPE 66U
 #define TX_RADIO_SET_INITIAL_ATTACH_APN 102U
+#define TX_RADIO_SEND_IMS_SMS 104U
 #define TX_RADIO_SET_DATA_PROFILE 117U
 #define TX_RADIO_SET_INDICATION_FILTER 128U
+#define TX_RADIO_RESPONSE_ACK 130U
 
 #define TX_RADIO_START_NETWORK_SCAN_1_2 137U
 #define TX_RADIO_SET_INDICATION_FILTER_1_2 138U
@@ -326,15 +342,27 @@ struct binder_version {
 #define TX_RESP_GET_ICC_CARD_STATUS 1U
 #define TX_RESP_GET_CURRENT_CALLS 9U
 #define TX_RESP_DIAL 10U
+#define TX_RESP_HANGUP 12U
+#define TX_RESP_HANGUP_WAITING_OR_BG 13U
+#define TX_RESP_HANGUP_FG_RESUME_BG 14U
+#define TX_RESP_SWITCH_WAITING_OR_HOLDING 15U
+#define TX_RESP_REJECT_CALL 17U
+#define TX_RESP_GET_LAST_CALL_FAIL_CAUSE 18U
 #define TX_RESP_GET_SIGNAL_STRENGTH 19U
 #define TX_RESP_GET_VOICE_REG_STATE 20U
 #define TX_RESP_GET_DATA_REG_STATE 21U
+#define TX_RESP_SEND_DTMF 24U
 #define TX_RESP_SETUP_DATA_CALL 27U
 #define TX_RESP_ICC_IO_FOR_APP 28U
+#define TX_RESP_ACCEPT_CALL 38U
+#define TX_RESP_START_DTMF 47U
+#define TX_RESP_STOP_DTMF 48U
+#define TX_RESP_SET_MUTE 51U
 #define TX_RESP_GET_DATA_CALL_LIST 54U
 #define TX_RESP_SET_PREF_NW_TYPE 64U
 #define TX_RESP_GET_PREF_NW_TYPE 65U
 #define TX_RESP_GET_CELL_INFO_LIST 99U
+#define TX_RESP_GET_IMS_REG_STATE 102U
 #define TX_RESP_SET_SIM_CARD_POWER 128U
 
 #define TX_RESP_SET_SIM_CARD_POWER_1_1 131U
@@ -360,12 +388,53 @@ struct binder_version {
 #define TX_RESP_GET_SIGNAL_STRENGTH_1_4 158U
 
 /* IRadioIndication 1.0..1.4 transaction codes */
+#define TX_IND_CALL_STATE_CHANGED 2U
 #define TX_IND_CURRENT_SIGNAL_STRENGTH 9U
 #define TX_IND_DATA_CALL_LIST_CHANGED 10U
 #define TX_IND_SIM_STATUS_CHANGED 19U
 #define TX_IND_CELL_INFO_LIST 35U
 
+/* vendor.huawei.hardware.radio.ims@1.0 transaction codes */
+#define TX_IMS_SET_RESPONSE_FUNCTIONS 1U
+#define TX_IMS_RESPONSE_ACK 2U
+#define TX_IMS_HANGUP 3U
+#define TX_IMS_SWITCH_WAITING_OR_HOLDING 5U
+#define TX_IMS_HANGUP_FG_RESUME_BG 6U
+#define TX_IMS_HANGUP_WAITING_OR_BG 7U
+#define TX_IMS_REJECT_CALL 10U
+#define TX_IMS_SEND_DTMF 11U
+#define TX_IMS_START_DTMF 12U
+#define TX_IMS_STOP_DTMF 13U
+#define TX_IMS_SET_MUTE 14U
+#define TX_IMS_GET_CURRENT_IMS_CALLS 18U
+#define TX_IMS_GET_LAST_IMS_CALL_FAIL_CAUSE 19U
+#define TX_IMS_ACCEPT_CALL 20U
+
+#define TX_IMS_RESP_HANGUP 1U
+#define TX_IMS_RESP_SWITCH_WAITING_OR_HOLDING 3U
+#define TX_IMS_RESP_HANGUP_FG_RESUME_BG 4U
+#define TX_IMS_RESP_HANGUP_WAITING_OR_BG 5U
+#define TX_IMS_RESP_REJECT_CALL 8U
+#define TX_IMS_RESP_SEND_DTMF 9U
+#define TX_IMS_RESP_START_DTMF 10U
+#define TX_IMS_RESP_STOP_DTMF 11U
+#define TX_IMS_RESP_SET_MUTE 12U
+#define TX_IMS_RESP_GET_LAST_CALL_FAIL_CAUSE 14U
+#define TX_IMS_RESP_RSP_MSG 15U
+#define TX_IMS_RESP_GET_CURRENT_IMS_CALLS 16U
+
+#define TX_IMS_IND_UNSOL_MSG 2U
+
+#define HW_IMS_REQ_ACCEPT_CALL 590
+#define HW_IMS_REQ_GET_LAST_CALL_FAIL_CAUSE 693
+#define HW_IMS_UNSOL_CALL_STATE_CHANGED 2031
+#define HW_IMS_UNSOL_CALL_RING_BACK_TONE 2033
+#define HW_IMS_UNSOL_CS_REDIAL 2058
+#define HW_IMS_UNSOL_SRVCC 2076
+
 #define BRIDGE_ICCID_SERIAL_BASE 0x7FFF1000
+#define BRIDGE_IMS_SERIAL_BASE 0x7FFF2000
+#define MAX_IMS_PENDING 32
 
 #define TX_IND_CELL_INFO_LIST_1_4 55U
 #define TX_IND_DATA_CALL_LIST_CHANGED_1_4 58U
@@ -632,6 +701,57 @@ struct V12_Call {
     int32_t audioQuality;
     uint32_t pad0;
 };
+
+struct V10_ImsSmsMessage {
+    int32_t tech;
+    uint8_t retry;
+    uint8_t pad0[3];
+    int32_t messageRef;
+    uint32_t pad1;
+    struct hidl_vec_wire cdmaMessage;
+    struct hidl_vec_wire gsmMessage;
+};
+_Static_assert(sizeof(struct V10_ImsSmsMessage) == 48, "V10_ImsSmsMessage must be 48 bytes");
+
+struct V10_LastCallFailCauseInfo {
+    int32_t causeCode;
+    uint32_t pad0;
+    struct hidl_string_wire vendorCause;
+};
+_Static_assert(sizeof(struct V10_LastCallFailCauseInfo) == 24,
+               "V10_LastCallFailCauseInfo must be 24 bytes");
+
+struct Hw_RILImsCall {
+    int32_t state;
+    int32_t index;
+    int32_t toa;
+    uint8_t isMpty;
+    uint8_t isMT;
+    int8_t als;
+    uint8_t isVoice;
+    uint8_t isVoicePrivacy;
+    uint8_t pad0[7];
+    struct hidl_string_wire number;
+    int32_t numberPresentation;
+    uint32_t pad1;
+    struct hidl_string_wire name;
+    int32_t namePresentation;
+    int32_t hwField0;
+    int32_t hwField1;
+    int32_t hwField2;
+    int32_t hwField3;
+    uint32_t pad2;
+};
+_Static_assert(sizeof(struct Hw_RILImsCall) == 88, "Hw_RILImsCall must be 88 bytes");
+
+struct Hw_RspMsgPayload {
+    int32_t causeOrCode;
+    uint32_t pad0;
+    struct hidl_vec_wire intData;
+    struct hidl_string_wire strData;
+    struct hidl_vec_wire strVec;
+};
+_Static_assert(sizeof(struct Hw_RspMsgPayload) == 56, "Hw_RspMsgPayload must be 56 bytes");
 
 struct V10_CellIdentity {
     int32_t cellInfoType;
@@ -971,7 +1091,16 @@ typedef enum {
     KIND_RADIO_SLOT = 1,
     KIND_RADIO_RESPONSE = 2,
     KIND_RADIO_INDICATION = 3,
+    KIND_IMS_RESPONSE = 4,
+    KIND_IMS_INDICATION = 5,
 } ProxyKind;
+
+typedef struct {
+    bool valid;
+    int32_t bridge_serial;
+    int32_t fw_serial;
+    uint32_t fw_resp_code;
+} ImsPendingReq;
 
 struct RadioSlot;
 
@@ -994,6 +1123,7 @@ typedef struct RadioSlot {
     int slot_idx;
     const char *inst_name;
     uint32_t vendor_radio_handle;
+    uint32_t vendor_ims_handle;
 
     bionic_mutex_t lock;
     uint32_t fw_resp_handle;
@@ -1002,6 +1132,12 @@ typedef struct RadioSlot {
     int32_t emerg_serials[EMERG_SERIAL_RING];
     uint8_t emerg_valid[EMERG_SERIAL_RING];
     size_t emerg_head;
+
+    bool has_ims_calls;
+    bool last_call_was_ims;
+    uint32_t ims_call_mask;
+    uint32_t ims_next_serial;
+    ImsPendingReq ims_pending[MAX_IMS_PENDING];
 
     char cached_iccid[32];
     bool iccid_query_inflight;
@@ -1015,6 +1151,8 @@ typedef struct RadioSlot {
     ProxyObj *radio_proxy;
     ProxyObj *resp_proxy;
     ProxyObj *ind_proxy;
+    ProxyObj *ims_resp_proxy;
+    ProxyObj *ims_ind_proxy;
 } RadioSlot;
 
 static int g_binder_fd = -1;
@@ -1683,6 +1821,14 @@ static size_t get_chain_strings(ProxyKind kind, const char *out[4]) {
             out[1] = "android.hardware.radio@1.0::IRadioIndication";
             out[2] = "android.hidl.base@1.0::IBase";
             return 3;
+        case KIND_IMS_RESPONSE:
+            out[0] = TOK_HW_RADIO_IMS_RESP_1_0;
+            out[1] = "android.hidl.base@1.0::IBase";
+            return 2;
+        case KIND_IMS_INDICATION:
+            out[0] = TOK_HW_RADIO_IMS_IND_1_0;
+            out[1] = "android.hidl.base@1.0::IBase";
+            return 2;
         default:
             out[0] = "android.hidl.base@1.0::IBase";
             return 1;
@@ -2084,6 +2230,8 @@ static void send_internal_read_iccid(RadioSlot *slot, int32_t serial, const char
     pb_free(&pb);
 }
 
+static int sm_get(const char *fq_name, const char *inst_name, uint32_t *handle_out);
+
 static void send_synthetic_sim_status_changed(RadioSlot *slot) {
     uint32_t fw_ind = get_fw_ind_handle(slot);
     if (fw_ind == 0) return;
@@ -2094,6 +2242,613 @@ static void send_synthetic_sim_status_changed(RadioSlot *slot) {
     pb_write_i32(&pb, 0); /* RadioIndicationType::UNSOLICITED */
     send_pb_oneway(fw_ind, TX_IND_SIM_STATUS_CHANGED, &pb);
     pb_free(&pb);
+}
+
+static void send_synthetic_call_state_changed(RadioSlot *slot) {
+    uint32_t fw_ind = get_fw_ind_handle(slot);
+    if (fw_ind == 0) return;
+
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_IND_1_0);
+    pb_write_i32(&pb, 0); /* RadioIndicationType::UNSOLICITED */
+    send_pb_oneway(fw_ind, TX_IND_CALL_STATE_CHANGED, &pb);
+    pb_free(&pb);
+}
+
+static uint32_t get_vendor_ims_handle(RadioSlot *slot) {
+    pthread_mutex_lock(&slot->lock);
+    uint32_t h = slot->vendor_ims_handle;
+    pthread_mutex_unlock(&slot->lock);
+    return h;
+}
+
+static void bind_vendor_ims_if_needed(RadioSlot *slot) {
+    if (get_vendor_ims_handle(slot) != 0) return;
+    const char *ims_inst = (slot->slot_idx == 0) ? "rildi" : "rildi2";
+    uint32_t ih = 0;
+    if (sm_get(TOK_HW_RADIO_IMS_1_0, ims_inst, &ih) != 0) {
+        ALOGW("vendor %s/%s not available yet for slot%d",
+              TOK_HW_RADIO_IMS_1_0, ims_inst, slot->slot_idx + 1);
+        return;
+    }
+    pthread_mutex_lock(&slot->lock);
+    if (slot->vendor_ims_handle == 0) {
+        slot->vendor_ims_handle = ih;
+        ih = 0;
+    }
+    pthread_mutex_unlock(&slot->lock);
+    if (ih != 0) {
+        binder_release_handle(ih);
+    } else {
+        ALOGI("bound vendor %s/%s (handle=%u) for slot%d",
+              TOK_HW_RADIO_IMS_1_0, ims_inst, get_vendor_ims_handle(slot), slot->slot_idx + 1);
+    }
+}
+
+static void send_radio_response_ack(RadioSlot *slot) {
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_1_0);
+    (void)send_pb_to_vendor(slot, TX_RADIO_RESPONSE_ACK, &pb);
+    pb_free(&pb);
+}
+
+static void send_ims_response_ack(RadioSlot *slot) {
+    uint32_t ims_h = get_vendor_ims_handle(slot);
+    if (ims_h == 0) return;
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_HW_RADIO_IMS_1_0);
+    int rc = send_pb_oneway(ims_h, TX_IMS_RESPONSE_ACK, &pb);
+    pb_free(&pb);
+    if (rc == -2) {
+        ALOGE("Vendor rild died during IRadioIms responseAcknowledgement slot%d; exiting",
+              slot->slot_idx + 1);
+        exit(1);
+    }
+}
+
+static int send_pb_to_vendor_ims(RadioSlot *slot, uint32_t code, HidlParcelBuilder *pb) {
+    uint32_t ims_h = get_vendor_ims_handle(slot);
+    if (ims_h == 0) return -1;
+    int rc = send_pb_oneway(ims_h, code, pb);
+    if (rc == -2) {
+        ALOGE("Vendor rild died (BR_DEAD_REPLY IRadioIms slot%d code=%u); exiting",
+              slot->slot_idx + 1, code);
+        exit(1);
+    }
+    return rc;
+}
+
+static int32_t ims_pending_alloc(RadioSlot *slot, int32_t fw_serial, uint32_t fw_resp_code) {
+    int32_t bserial = 0;
+    pthread_mutex_lock(&slot->lock);
+    for (int i = 0; i < MAX_IMS_PENDING; i++) {
+        if (!slot->ims_pending[i].valid) {
+            slot->ims_next_serial = (slot->ims_next_serial + 1U) & 0x0FFFU;
+            bserial = (int32_t)(BRIDGE_IMS_SERIAL_BASE +
+                                ((uint32_t)slot->slot_idx << 12) +
+                                slot->ims_next_serial);
+            slot->ims_pending[i].valid = true;
+            slot->ims_pending[i].bridge_serial = bserial;
+            slot->ims_pending[i].fw_serial = fw_serial;
+            slot->ims_pending[i].fw_resp_code = fw_resp_code;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&slot->lock);
+    if (bserial == 0) {
+        ALOGW("slot%d IMS pending request table full (fw_serial=%d resp=%u)",
+              slot->slot_idx + 1, fw_serial, fw_resp_code);
+    }
+    return bserial;
+}
+
+static bool ims_pending_take(RadioSlot *slot, int32_t bridge_serial, ImsPendingReq *out) {
+    bool found = false;
+    pthread_mutex_lock(&slot->lock);
+    for (int i = 0; i < MAX_IMS_PENDING; i++) {
+        if (slot->ims_pending[i].valid &&
+            slot->ims_pending[i].bridge_serial == bridge_serial) {
+            *out = slot->ims_pending[i];
+            slot->ims_pending[i].valid = false;
+            found = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&slot->lock);
+    return found;
+}
+
+static void ims_pending_cancel(RadioSlot *slot, int32_t bridge_serial) {
+    ImsPendingReq dummy;
+    (void)ims_pending_take(slot, bridge_serial, &dummy);
+}
+
+static void emit_empty_current_calls_1_2(RadioSlot *slot, const struct RadioResponseInfo *in_info) {
+    uint32_t fw_resp = get_fw_resp_handle(slot);
+    if (fw_resp == 0) return;
+
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_RESP_1_2);
+    struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+    if (oi) { *oi = *in_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+    struct hidl_vec_wire *out_vh = (struct hidl_vec_wire *)pb_alloc(&pb, sizeof(*out_vh));
+    ssize_t out_vh_idx = pb_add_root_buf(&pb, out_vh, sizeof(*out_vh));
+    (void)pb_emit_vec_field(&pb, out_vh_idx, out_vh, 0, 0, sizeof(struct V12_Call), NULL);
+    send_pb_oneway(fw_resp, TX_RESP_GET_CURRENT_CALLS_1_2, &pb);
+    pb_free(&pb);
+}
+
+static void emit_simple_radio_resp(RadioSlot *slot, uint32_t resp_code,
+                                   const struct RadioResponseInfo *info) {
+    uint32_t fw_resp = get_fw_resp_handle(slot);
+    if (fw_resp == 0) return;
+
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_RESP_1_0);
+    struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+    if (oi) { *oi = *info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+    send_pb_oneway(fw_resp, resp_code, &pb);
+    pb_free(&pb);
+}
+
+static void register_ims_response_functions(RadioSlot *slot, bool attach) {
+    bind_vendor_ims_if_needed(slot);
+    uint32_t ims_h = get_vendor_ims_handle(slot);
+    if (ims_h == 0 || !slot->ims_resp_proxy || !slot->ims_ind_proxy) return;
+
+    uint8_t req_data[64 + sizeof(struct flat_binder_object) * 2];
+    size_t pos = 0;
+    size_t tok_len = strlen(TOK_HW_RADIO_IMS_1_0) + 1;
+    size_t tok_pad = ALIGN4(tok_len);
+    memset(req_data, 0, sizeof(req_data));
+    memcpy(req_data, TOK_HW_RADIO_IMS_1_0, tok_len);
+    pos += tok_pad;
+
+    binder_size_t req_offs[2];
+    req_offs[0] = pos;
+    struct flat_binder_object *out0 = (struct flat_binder_object *)(req_data + pos);
+    out0->hdr.type = BINDER_TYPE_BINDER;
+    out0->flags = 0x7fU | FLAT_BINDER_FLAG_ACCEPTS_FDS;
+    out0->binder = (binder_uintptr_t)(attach ? slot->ims_resp_proxy : NULL);
+    out0->cookie = (binder_uintptr_t)(attach ? slot->ims_resp_proxy : NULL);
+    pos += sizeof(*out0);
+
+    req_offs[1] = pos;
+    struct flat_binder_object *out1 = (struct flat_binder_object *)(req_data + pos);
+    out1->hdr.type = BINDER_TYPE_BINDER;
+    out1->flags = 0x7fU | FLAT_BINDER_FLAG_ACCEPTS_FDS;
+    out1->binder = (binder_uintptr_t)(attach ? slot->ims_ind_proxy : NULL);
+    out1->cookie = (binder_uintptr_t)(attach ? slot->ims_ind_proxy : NULL);
+    pos += sizeof(*out1);
+
+    struct binder_transaction_data v_reply;
+    bool got_reply = false;
+    int rc = binder_transact_sg(ims_h, TX_IMS_SET_RESPONSE_FUNCTIONS, TF_ACCEPT_FDS,
+                                req_data, pos, req_offs, sizeof(req_offs),
+                                0, &v_reply, &got_reply);
+    if (got_reply) binder_free_buffer(v_reply.data.ptr.buffer);
+    if (rc == -2) {
+        ALOGE("Vendor rild died during IRadioIms setResponseFunctionsHuawei slot%d; exiting",
+              slot->slot_idx + 1);
+        exit(1);
+    }
+    if (rc == 0) {
+        ALOGI("setResponseFunctionsHuawei slot%d complete (attach=%d)",
+              slot->slot_idx + 1, attach ? 1 : 0);
+    } else {
+        ALOGW("setResponseFunctionsHuawei slot%d failed rc=%d", slot->slot_idx + 1, rc);
+    }
+}
+
+static bool try_route_ims_call_control(RadioSlot *slot, const struct binder_transaction_data *tr) {
+    uint32_t ims_h = get_vendor_ims_handle(slot);
+    if (ims_h == 0) return false;
+
+    uint32_t ims_code = 0;
+    uint32_t resp_code = 0;
+    bool need_ims_active = true;
+    bool allow_after_ims_end = false;
+    bool has_i32_arg = false;
+    bool has_bool_arg = false;
+    bool has_str_arg = false;
+    bool check_call_idx = false;
+    bool pass_voice_call_type = false;
+
+    switch (tr->code) {
+        case TX_RADIO_HANGUP:
+            ims_code = TX_IMS_HANGUP;
+            resp_code = TX_RESP_HANGUP;
+            has_i32_arg = true;
+            check_call_idx = true;
+            break;
+        case TX_RADIO_HANGUP_WAITING_OR_BG:
+            ims_code = TX_IMS_HANGUP_WAITING_OR_BG;
+            resp_code = TX_RESP_HANGUP_WAITING_OR_BG;
+            break;
+        case TX_RADIO_HANGUP_FG_RESUME_BG:
+            ims_code = TX_IMS_HANGUP_FG_RESUME_BG;
+            resp_code = TX_RESP_HANGUP_FG_RESUME_BG;
+            break;
+        case TX_RADIO_SWITCH_WAITING_OR_HOLDING:
+            ims_code = TX_IMS_SWITCH_WAITING_OR_HOLDING;
+            resp_code = TX_RESP_SWITCH_WAITING_OR_HOLDING;
+            break;
+        case TX_RADIO_REJECT_CALL:
+            ims_code = TX_IMS_REJECT_CALL;
+            resp_code = TX_RESP_REJECT_CALL;
+            break;
+        case TX_RADIO_ACCEPT_CALL:
+            ims_code = TX_IMS_ACCEPT_CALL;
+            resp_code = TX_RESP_ACCEPT_CALL;
+            pass_voice_call_type = true;
+            break;
+        case TX_RADIO_SEND_DTMF:
+            ims_code = TX_IMS_SEND_DTMF;
+            resp_code = TX_RESP_SEND_DTMF;
+            has_str_arg = true;
+            break;
+        case TX_RADIO_START_DTMF:
+            ims_code = TX_IMS_START_DTMF;
+            resp_code = TX_RESP_START_DTMF;
+            has_str_arg = true;
+            break;
+        case TX_RADIO_STOP_DTMF:
+            ims_code = TX_IMS_STOP_DTMF;
+            resp_code = TX_RESP_STOP_DTMF;
+            break;
+        case TX_RADIO_SET_MUTE:
+            ims_code = TX_IMS_SET_MUTE;
+            resp_code = TX_RESP_SET_MUTE;
+            has_bool_arg = true;
+            break;
+        case TX_RADIO_GET_LAST_CALL_FAIL_CAUSE:
+            ims_code = TX_IMS_GET_LAST_IMS_CALL_FAIL_CAUSE;
+            resp_code = TX_RESP_GET_LAST_CALL_FAIL_CAUSE;
+            allow_after_ims_end = true;
+            break;
+        default:
+            return false;
+    }
+
+    pthread_mutex_lock(&slot->lock);
+    bool has_ims = slot->has_ims_calls;
+    bool last_ims = slot->last_call_was_ims;
+    uint32_t mask = slot->ims_call_mask;
+    pthread_mutex_unlock(&slot->lock);
+
+    if (need_ims_active && !has_ims && !(allow_after_ims_end && last_ims)) {
+        return false;
+    }
+
+    HidlParcelReader pr;
+    pr_init(&pr, tr);
+    int32_t fw_serial = 0;
+    if (!pr_skip_iface_token(&pr) || !pr_read_i32(&pr, &fw_serial)) return false;
+
+    int32_t arg_i32 = 0;
+    bool arg_bool = false;
+    const char *arg_str = "";
+
+    if (has_i32_arg) {
+        if (!pr_read_i32(&pr, &arg_i32)) return false;
+        if (check_call_idx && (arg_i32 < 1 || arg_i32 > 31 || (mask & (1U << arg_i32)) == 0)) {
+            return false;
+        }
+    } else if (has_bool_arg) {
+        if (!pr_read_bool(&pr, &arg_bool)) return false;
+    } else if (has_str_arg) {
+        size_t s_idx = 0;
+        const struct binder_buffer_object *s_bbo =
+            pr_read_root_buf(&pr, sizeof(struct hidl_string_wire), &s_idx);
+        if (!s_bbo || !s_bbo->buffer) return false;
+        arg_str = pr_read_child_str(&pr, s_idx, 0, 0);
+    }
+
+    int32_t bserial = ims_pending_alloc(slot, fw_serial, resp_code);
+    if (bserial == 0) return false;
+
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_HW_RADIO_IMS_1_0);
+    pb_write_i32(&pb, bserial);
+    if (has_i32_arg) {
+        pb_write_i32(&pb, arg_i32);
+    } else if (pass_voice_call_type) {
+        pb_write_i32(&pb, 0); /* IMS voice call type */
+    } else if (has_bool_arg) {
+        pb_write_bool(&pb, arg_bool);
+    } else if (has_str_arg) {
+        struct hidl_string_wire *sw = (struct hidl_string_wire *)pb_alloc(&pb, sizeof(*sw));
+        ssize_t sw_idx = pb_add_root_buf(&pb, sw, sizeof(*sw));
+        if (sw && sw_idx >= 0) {
+            pb_emit_string(&pb, sw_idx, sw, 0, arg_str);
+        }
+    }
+
+    int rc = send_pb_to_vendor_ims(slot, ims_code, &pb);
+    pb_free(&pb);
+    if (rc != 0) {
+        ims_pending_cancel(slot, bserial);
+        return false;
+    }
+    ALOGI("slot%d routed IRadio code=%u -> IRadioIms code=%u (fw_serial=%d bserial=%d arg=%d)",
+          slot->slot_idx + 1, tr->code, ims_code, fw_serial, bserial, arg_i32);
+    return true;
+}
+
+static bool try_remap_send_ims_sms(RadioSlot *slot, const struct binder_transaction_data *tr) {
+    HidlParcelReader pr;
+    pr_init(&pr, tr);
+    int32_t fw_serial = 0;
+    if (!pr_skip_iface_token(&pr) || !pr_read_i32(&pr, &fw_serial)) return false;
+
+    size_t msg_idx = 0;
+    const struct binder_buffer_object *msg_bbo =
+        pr_read_root_buf(&pr, sizeof(struct V10_ImsSmsMessage), &msg_idx);
+    if (!msg_bbo || !msg_bbo->buffer || msg_idx >= pr.num_offsets ||
+        msg_bbo->length != sizeof(struct V10_ImsSmsMessage)) return false;
+
+    const struct V10_ImsSmsMessage *in_msg =
+        (const struct V10_ImsSmsMessage *)(uintptr_t)msg_bbo->buffer;
+    if (in_msg->tech != 0 && in_msg->tech != 1) return false;
+
+    struct V10_ImsSmsMessage mod_msg = *in_msg;
+    /* AOSP RadioTechnologyFamily is 0=THREE_GPP, 1=THREE_GPP2; Huawei rild expects 1=GSM, 2=CDMA */
+    mod_msg.tech = (in_msg->tech == 0) ? 1 : 2;
+
+    uint8_t *data_copy = (uint8_t *)malloc(tr->data_size);
+    if (!data_copy) return false;
+    memcpy(data_copy, (const void *)(uintptr_t)tr->data.ptr.buffer, tr->data_size);
+    struct binder_buffer_object *bbo_copy =
+        (struct binder_buffer_object *)(data_copy + pr.offsets[msg_idx]);
+    bbo_copy->buffer = (binder_uintptr_t)&mod_msg;
+
+    binder_size_t sg_sz = compute_sg_buffers_size(data_copy, pr.offsets, pr.num_offsets);
+    bool is_oneway = (tr->flags & TF_ONE_WAY) != 0;
+    bool dummy = false;
+    int rc = binder_transact_sg(slot->vendor_radio_handle, tr->code,
+                                is_oneway ? TF_ONE_WAY : TF_ACCEPT_FDS,
+                                data_copy, tr->data_size,
+                                pr.offsets, tr->offsets_size, sg_sz,
+                                NULL, &dummy);
+    free(data_copy);
+    if (rc == -2) {
+        ALOGE("Vendor rild died (BR_DEAD_REPLY slot%d sendImsSms); exiting for init restart",
+              slot->slot_idx + 1);
+        if (!is_oneway) send_status_reply(-32);
+        exit(1);
+    }
+    if (!is_oneway && rc != 0) send_status_reply(-22);
+    ALOGI("slot%d sendImsSms remap tech %d->%d (serial=%d rc=%d)",
+          slot->slot_idx + 1, in_msg->tech, mod_msg.tech, fw_serial, rc);
+    return true;
+}
+
+static void handle_vendor_ims_response(RadioSlot *slot, const struct binder_transaction_data *tr) {
+    HidlParcelReader pr;
+    pr_init(&pr, tr);
+    if (!pr_skip_iface_token(&pr)) return;
+
+    size_t info_idx = 0;
+    const struct binder_buffer_object *info_bbo =
+        pr_read_root_buf(&pr, sizeof(struct RadioResponseInfo), &info_idx);
+    if (!info_bbo || !info_bbo->buffer) return;
+    const struct RadioResponseInfo *in_info =
+        (const struct RadioResponseInfo *)(uintptr_t)info_bbo->buffer;
+
+    if (in_info->type == 2) { /* RadioResponseType::SOLICITED_ACK_EXP */
+        send_ims_response_ack(slot);
+    }
+
+    ImsPendingReq req;
+    if (!ims_pending_take(slot, in_info->serial, &req)) {
+        ALOGW("slot%d unmatched IRadioImsResponse code=%u serial=%d",
+              slot->slot_idx + 1, tr->code, in_info->serial);
+        return;
+    }
+
+    struct RadioResponseInfo out_info = *in_info;
+    out_info.type = 0; /* already ACKed on IRadioIms if SOLICITED_ACK_EXP */
+    out_info.serial = req.fw_serial;
+
+    if (tr->code == TX_IMS_RESP_GET_CURRENT_IMS_CALLS) {
+        size_t vh_idx = 0;
+        const struct binder_buffer_object *vh_bbo =
+            pr_read_root_buf(&pr, sizeof(struct hidl_vec_wire), &vh_idx);
+        if (!vh_bbo || !vh_bbo->buffer) {
+            emit_empty_current_calls_1_2(slot, &out_info);
+            return;
+        }
+        uint32_t ccnt = 0;
+        size_t in_c_idx = (size_t)-1;
+        const uint8_t *in_c = pr_read_child_vec(&pr, vh_idx,
+                                                (const uint8_t *)(uintptr_t)vh_bbo->buffer,
+                                                0, 0, sizeof(struct Hw_RILImsCall),
+                                                &ccnt, &in_c_idx);
+        if (!in_c) ccnt = 0;
+
+        uint32_t mask = 0;
+        for (uint32_t i = 0; i < ccnt; i++) {
+            const struct Hw_RILImsCall *sc =
+                (const struct Hw_RILImsCall *)(in_c + i * sizeof(*sc));
+            if (sc->index >= 1 && sc->index <= 31) mask |= (1U << sc->index);
+            ALOGI("slot%d IMS call[%u]: state=%d index=%d isMT=%u isVoice=%u",
+                  slot->slot_idx + 1, i, sc->state, sc->index, sc->isMT, sc->isVoice);
+        }
+        pthread_mutex_lock(&slot->lock);
+        slot->ims_call_mask = mask;
+        slot->has_ims_calls = (ccnt > 0);
+        if (ccnt > 0) slot->last_call_was_ims = true;
+        pthread_mutex_unlock(&slot->lock);
+
+        uint32_t fw_resp = get_fw_resp_handle(slot);
+        if (fw_resp == 0) return;
+
+        HidlParcelBuilder pb;
+        pb_init(&pb);
+        pb_write_iface_token(&pb, TOK_RADIO_RESP_1_2);
+        struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+        if (oi) { *oi = out_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+
+        struct hidl_vec_wire *out_vh = (struct hidl_vec_wire *)pb_alloc(&pb, sizeof(*out_vh));
+        ssize_t out_vh_idx = pb_add_root_buf(&pb, out_vh, sizeof(*out_vh));
+        void *out_c = NULL;
+        ssize_t out_c_idx = pb_emit_vec_field(&pb, out_vh_idx, out_vh, 0,
+                                              ccnt, sizeof(struct V12_Call), &out_c);
+        for (uint32_t i = 0; out_c && i < ccnt; i++) {
+            size_t ioff = i * sizeof(struct Hw_RILImsCall);
+            size_t ooff = i * sizeof(struct V12_Call);
+            const struct Hw_RILImsCall *sc = (const struct Hw_RILImsCall *)(in_c + ioff);
+            struct V12_Call *dc = (struct V12_Call *)((uint8_t *)out_c + ooff);
+            memset(dc, 0, sizeof(*dc));
+            dc->base.state = sc->state;
+            dc->base.index = sc->index;
+            dc->base.toa = sc->toa;
+            dc->base.isMpty = sc->isMpty;
+            dc->base.isMT = sc->isMT;
+            dc->base.als = sc->als;
+            dc->base.isVoice = sc->isVoice;
+            dc->base.isVoicePrivacy = sc->isVoicePrivacy;
+            dc->base.numberPresentation = sc->numberPresentation;
+            dc->base.namePresentation = sc->namePresentation;
+            dc->audioQuality = 0;
+            pb_emit_string(&pb, out_c_idx, out_c, ooff + offsetof(struct V10_Call, number),
+                           pr_read_child_str(&pr, in_c_idx,
+                                             offsetof(struct Hw_RILImsCall, number), ioff));
+            pb_emit_string(&pb, out_c_idx, out_c, ooff + offsetof(struct V10_Call, name),
+                           pr_read_child_str(&pr, in_c_idx,
+                                             offsetof(struct Hw_RILImsCall, name), ioff));
+            (void)pb_emit_vec_field(&pb, out_c_idx, out_c,
+                                    ooff + offsetof(struct V10_Call, uusInfo),
+                                    0, sizeof(struct V10_UusInfo), NULL);
+        }
+        send_pb_oneway(fw_resp, TX_RESP_GET_CURRENT_CALLS_1_2, &pb);
+        pb_free(&pb);
+        return;
+    }
+
+    if (tr->code == TX_IMS_RESP_RSP_MSG) {
+        int32_t msg_id = 0;
+        if (!pr_read_i32(&pr, &msg_id)) return;
+        size_t pay_idx = 0;
+        const struct binder_buffer_object *pay_bbo =
+            pr_read_root_buf(&pr, sizeof(struct Hw_RspMsgPayload), &pay_idx);
+        const struct Hw_RspMsgPayload *pay =
+            (pay_bbo && pay_bbo->buffer)
+                ? (const struct Hw_RspMsgPayload *)(uintptr_t)pay_bbo->buffer
+                : NULL;
+        if (msg_id == HW_IMS_REQ_GET_LAST_CALL_FAIL_CAUSE) {
+            uint32_t fw_resp = get_fw_resp_handle(slot);
+            if (fw_resp == 0) return;
+            HidlParcelBuilder pb;
+            pb_init(&pb);
+            pb_write_iface_token(&pb, TOK_RADIO_RESP_1_0);
+            struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+            if (oi) { *oi = out_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+            struct V10_LastCallFailCauseInfo *fc =
+                (struct V10_LastCallFailCauseInfo *)pb_alloc(&pb, sizeof(*fc));
+            ssize_t fc_idx = pb_add_root_buf(&pb, fc, sizeof(*fc));
+            if (fc && fc_idx >= 0) {
+                memset(fc, 0, sizeof(*fc));
+                fc->causeCode = pay ? pay->causeOrCode : 16;
+                const char *vc = pay ? pr_read_child_str(&pr, pay_idx,
+                                                         offsetof(struct Hw_RspMsgPayload, strData), 0)
+                                     : "";
+                pb_emit_string(&pb, fc_idx, fc,
+                               offsetof(struct V10_LastCallFailCauseInfo, vendorCause), vc);
+            }
+            send_pb_oneway(fw_resp, TX_RESP_GET_LAST_CALL_FAIL_CAUSE, &pb);
+            pb_free(&pb);
+            return;
+        }
+        if (msg_id == HW_IMS_REQ_ACCEPT_CALL) {
+            emit_simple_radio_resp(slot, TX_RESP_ACCEPT_CALL, &out_info);
+            return;
+        }
+        emit_simple_radio_resp(slot, req.fw_resp_code, &out_info);
+        return;
+    }
+
+    if (tr->code == TX_IMS_RESP_GET_LAST_CALL_FAIL_CAUSE) {
+        size_t fc_idx = 0;
+        const struct binder_buffer_object *fc_bbo =
+            pr_read_root_buf(&pr, sizeof(struct V10_LastCallFailCauseInfo), &fc_idx);
+        const struct V10_LastCallFailCauseInfo *in_fc =
+            (fc_bbo && fc_bbo->buffer)
+                ? (const struct V10_LastCallFailCauseInfo *)(uintptr_t)fc_bbo->buffer
+                : NULL;
+        uint32_t fw_resp = get_fw_resp_handle(slot);
+        if (fw_resp == 0) return;
+        HidlParcelBuilder pb;
+        pb_init(&pb);
+        pb_write_iface_token(&pb, TOK_RADIO_RESP_1_0);
+        struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+        if (oi) { *oi = out_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+        struct V10_LastCallFailCauseInfo *fc =
+            (struct V10_LastCallFailCauseInfo *)pb_alloc(&pb, sizeof(*fc));
+        ssize_t out_fc_idx = pb_add_root_buf(&pb, fc, sizeof(*fc));
+        if (fc && out_fc_idx >= 0) {
+            memset(fc, 0, sizeof(*fc));
+            fc->causeCode = in_fc ? in_fc->causeCode : 16;
+            const char *vc = in_fc
+                                 ? pr_read_child_str(&pr, fc_idx,
+                                                     offsetof(struct V10_LastCallFailCauseInfo, vendorCause), 0)
+                                 : "";
+            pb_emit_string(&pb, out_fc_idx, fc,
+                           offsetof(struct V10_LastCallFailCauseInfo, vendorCause), vc);
+        }
+        send_pb_oneway(fw_resp, TX_RESP_GET_LAST_CALL_FAIL_CAUSE, &pb);
+        pb_free(&pb);
+        return;
+    }
+
+    /* Simple void responses: always use req.fw_resp_code (avoids vendor_libril ICF bug on hangup FG/BG) */
+    switch (tr->code) {
+        case TX_IMS_RESP_HANGUP:
+        case TX_IMS_RESP_SWITCH_WAITING_OR_HOLDING:
+        case TX_IMS_RESP_HANGUP_FG_RESUME_BG:
+        case TX_IMS_RESP_HANGUP_WAITING_OR_BG:
+        case TX_IMS_RESP_REJECT_CALL:
+        case TX_IMS_RESP_SEND_DTMF:
+        case TX_IMS_RESP_START_DTMF:
+        case TX_IMS_RESP_STOP_DTMF:
+        case TX_IMS_RESP_SET_MUTE:
+            emit_simple_radio_resp(slot, req.fw_resp_code, &out_info);
+            break;
+        default:
+            ALOGW("slot%d unhandled IRadioImsResponse code=%u (fw_resp=%u)",
+                  slot->slot_idx + 1, tr->code, req.fw_resp_code);
+            break;
+    }
+}
+
+static void handle_vendor_ims_indication(RadioSlot *slot, const struct binder_transaction_data *tr) {
+    HidlParcelReader pr;
+    pr_init(&pr, tr);
+    int32_t ind_type = 0;
+    if (!pr_skip_iface_token(&pr) || !pr_read_i32(&pr, &ind_type)) return;
+
+    if (ind_type == 1) { /* RadioIndicationType::UNSOLICITED_ACK_EXP */
+        send_ims_response_ack(slot);
+    }
+
+    if (tr->code != TX_IMS_IND_UNSOL_MSG) return;
+    int32_t msg_id = 0;
+    if (!pr_read_i32(&pr, &msg_id)) return;
+
+    if (msg_id == HW_IMS_UNSOL_CALL_STATE_CHANGED ||
+        msg_id == HW_IMS_UNSOL_CALL_RING_BACK_TONE ||
+        msg_id == HW_IMS_UNSOL_CS_REDIAL ||
+        msg_id == HW_IMS_UNSOL_SRVCC) {
+        ALOGI("slot%d IRadioIms UnsolMsg msgId=%d -> callStateChanged",
+              slot->slot_idx + 1, msg_id);
+        send_synthetic_call_state_changed(slot);
+    }
 }
 
 /* ---- Struct Upgrade / Downgrade Translators ---- */
@@ -2447,6 +3202,10 @@ static void handle_set_response_functions(RadioSlot *slot, const struct binder_t
     slot->iccid_query_inflight = false;
     slot->iccid_query_gen++;
     slot->snoop_iccid_valid = false;
+    slot->has_ims_calls = false;
+    slot->last_call_was_ims = false;
+    slot->ims_call_mask = 0;
+    memset(slot->ims_pending, 0, sizeof(slot->ims_pending));
     pthread_mutex_unlock(&slot->lock);
 
     if (old_resp_h) binder_release_handle(old_resp_h);
@@ -2495,6 +3254,7 @@ static void handle_set_response_functions(RadioSlot *slot, const struct binder_t
 
     ALOGI("setResponseFunctions slot%d complete (resp=%u, ind=%u)",
           slot->slot_idx + 1, new_resp_h, new_ind_h);
+    register_ims_response_functions(slot, new_resp_h != 0 || new_ind_h != 0);
     send_simple_reply((const void *)(uintptr_t)v_reply.data.ptr.buffer, v_reply.data_size,
                       (const binder_size_t *)(uintptr_t)v_reply.data.ptr.offsets,
                       v_reply.offsets_size);
@@ -3180,20 +3940,55 @@ static void handle_vendor_response(RadioSlot *slot, const struct binder_transact
             const struct binder_buffer_object *vh_bbo =
                 pr_read_root_buf(&pr, sizeof(struct hidl_vec_wire), &vh_idx);
             if (!vh_bbo || !vh_bbo->buffer) goto bail_pb;
-            out_code = TX_RESP_GET_CURRENT_CALLS_1_2;
-            pb_write_iface_token(&pb, TOK_RADIO_RESP_1_2);
-            struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
-            if (oi) { *oi = *in_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
 
             uint32_t ccnt = 0;
             size_t in_c_idx = (size_t)-1;
             const uint8_t *in_c = pr_read_child_vec(&pr, vh_idx, (const uint8_t *)(uintptr_t)vh_bbo->buffer,
                                                     0, 0, sizeof(struct V10_Call), &ccnt, &in_c_idx);
+            if (!in_c) ccnt = 0;
+
+            if (ccnt == 0 && in_info->error == RADIO_ERR_NONE &&
+                get_vendor_ims_handle(slot) != 0) {
+                int32_t bserial = ims_pending_alloc(slot, in_info->serial,
+                                                    TX_RESP_GET_CURRENT_CALLS_1_2);
+                if (bserial != 0) {
+                    struct RadioResponseInfo acked_info = *in_info;
+                    if (in_info->type == 2) {
+                        send_radio_response_ack(slot);
+                        acked_info.type = 0;
+                    }
+                    pb_free(&pb);
+                    HidlParcelBuilder ipb;
+                    pb_init(&ipb);
+                    pb_write_iface_token(&ipb, TOK_HW_RADIO_IMS_1_0);
+                    pb_write_i32(&ipb, bserial);
+                    int rc = send_pb_to_vendor_ims(slot, TX_IMS_GET_CURRENT_IMS_CALLS, &ipb);
+                    pb_free(&ipb);
+                    if (rc == 0) return;
+                    ims_pending_cancel(slot, bserial);
+                    emit_empty_current_calls_1_2(slot, &acked_info);
+                    return;
+                }
+            }
+
+            if (ccnt > 0) {
+                pthread_mutex_lock(&slot->lock);
+                slot->has_ims_calls = false;
+                slot->last_call_was_ims = false;
+                slot->ims_call_mask = 0;
+                pthread_mutex_unlock(&slot->lock);
+            }
+
+            out_code = TX_RESP_GET_CURRENT_CALLS_1_2;
+            pb_write_iface_token(&pb, TOK_RADIO_RESP_1_2);
+            struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+            if (oi) { *oi = *in_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+
             struct hidl_vec_wire *out_vh = (struct hidl_vec_wire *)pb_alloc(&pb, sizeof(*out_vh));
             ssize_t out_vh_idx = pb_add_root_buf(&pb, out_vh, sizeof(*out_vh));
             void *out_c = NULL;
             ssize_t out_c_idx = pb_emit_vec_field(&pb, out_vh_idx, out_vh, 0,
-                                                  in_c ? ccnt : 0, sizeof(struct V12_Call), &out_c);
+                                                  ccnt, sizeof(struct V12_Call), &out_c);
             for (uint32_t i = 0; in_c && out_c && i < ccnt; i++) {
                 size_t ioff = i * sizeof(struct V10_Call);
                 size_t ooff = i * sizeof(struct V12_Call);
@@ -3369,6 +4164,25 @@ static void handle_vendor_response(RadioSlot *slot, const struct binder_transact
             break;
         }
 
+        case TX_RESP_GET_IMS_REG_STATE: {
+            bool is_reg = false;
+            int32_t rat_family = 0;
+            if (!pr_read_bool(&pr, &is_reg) || !pr_read_i32(&pr, &rat_family)) goto bail_pb;
+            int32_t out_rat = rat_family;
+            /* Huawei rild returns 1=3GPP/GSM, 2=3GPP2/CDMA; AOSP expects 0=THREE_GPP, 1=THREE_GPP2 */
+            if (rat_family == 1) out_rat = 0;
+            else if (rat_family == 2) out_rat = 1;
+            ALOGI("slot%d getImsRegistrationState isReg=%d ratFamily %d->%d",
+                  slot->slot_idx + 1, is_reg ? 1 : 0, rat_family, out_rat);
+            out_code = TX_RESP_GET_IMS_REG_STATE;
+            pb_write_iface_token(&pb, TOK_RADIO_RESP_1_0);
+            struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+            if (oi) { *oi = *in_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
+            pb_write_bool(&pb, is_reg);
+            pb_write_i32(&pb, out_rat);
+            break;
+        }
+
         case TX_RESP_SET_SIM_CARD_POWER:
             out_code = TX_RESP_SET_SIM_CARD_POWER_1_1;
             pb_write_iface_token(&pb, TOK_RADIO_RESP_1_1);
@@ -3505,6 +4319,10 @@ static void handle_transaction(const struct binder_transaction_data *tr) {
     if (p->kind == KIND_RADIO_SLOT) {
         if (tr->code == TX_RADIO_SET_RESPONSE_FUNCTIONS) {
             handle_set_response_functions(slot, tr);
+        } else if (tr->code == TX_RADIO_SEND_IMS_SMS && try_remap_send_ims_sms(slot, tr)) {
+            /* handled with remapped RadioTechnologyFamily */
+        } else if (tr->code <= 136 && try_route_ims_call_control(slot, tr)) {
+            /* routed to vendor IRadioIms */
         } else if (tr->code <= 136) {
             if (tr->code == TX_RADIO_ICC_IO_FOR_APP) {
                 HidlParcelReader rpr;
@@ -3552,6 +4370,10 @@ static void handle_transaction(const struct binder_transaction_data *tr) {
         handle_vendor_response(slot, tr);
     } else if (p->kind == KIND_RADIO_INDICATION) {
         handle_vendor_indication(slot, tr);
+    } else if (p->kind == KIND_IMS_RESPONSE) {
+        handle_vendor_ims_response(slot, tr);
+    } else if (p->kind == KIND_IMS_INDICATION) {
+        handle_vendor_ims_indication(slot, tr);
     }
 
     collect_and_close_fds((const uint8_t *)(uintptr_t)tr->data.ptr.buffer,
@@ -3789,7 +4611,12 @@ static bool init_and_register_slot(int idx, const char *inst_name) {
     s->radio_proxy = proxy_create(KIND_RADIO_SLOT, idx, s);
     s->resp_proxy = proxy_create(KIND_RADIO_RESPONSE, idx, s);
     s->ind_proxy = proxy_create(KIND_RADIO_INDICATION, idx, s);
-    if (!s->radio_proxy || !s->resp_proxy || !s->ind_proxy) return false;
+    s->ims_resp_proxy = proxy_create(KIND_IMS_RESPONSE, idx, s);
+    s->ims_ind_proxy = proxy_create(KIND_IMS_INDICATION, idx, s);
+    if (!s->radio_proxy || !s->resp_proxy || !s->ind_proxy ||
+        !s->ims_resp_proxy || !s->ims_ind_proxy) return false;
+
+    bind_vendor_ims_if_needed(s);
 
     if (sm_add(inst_name, s->radio_proxy) != 0) {
         ALOGE("failed to register android.hardware.radio@1.4::IRadio/%s", inst_name);

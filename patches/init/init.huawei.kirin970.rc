@@ -60,3 +60,25 @@ service system.radio-hal-bridge /system/bin/hw/android.hardware.radio@1.4-bridge
     class main
     user radio
     group radio system
+
+# Recover from init stop-adbd race during sys.usb.configfs transitions (e.g. mtp,adb -> none -> adb)
+on property:init.svc.adbd=stopped && property:sys.usb.config=adb && property:sys.usb.configfs=1
+    start adbd
+
+on property:init.svc.adbd=stopped && property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    start adbd
+
+on property:init.svc.adbd=stopped && property:sys.usb.config=ptp,adb && property:sys.usb.configfs=1
+    start adbd
+
+on property:init.svc.adbd=stopped && property:sys.usb.config=rndis,adb && property:sys.usb.configfs=1
+    start adbd
+
+service kirin970_post_boot /system/bin/kirin970-post-boot.sh
+    user root
+    oneshot
+    disabled
+    seclabel u:r:phhsu_daemon:s0
+
+on property:sys.boot_completed=1
+    start kirin970_post_boot
