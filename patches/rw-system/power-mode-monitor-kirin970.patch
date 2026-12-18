@@ -1,0 +1,10 @@
+--- a/system/bin/power-mode-monitor.sh
++++ b/system/bin/power-mode-monitor.sh
+@@ -1,4 +1,7 @@
+ #!/system/bin/sh
++case "$(getprop ro.hardware)" in
++    kirin970|hi3670) exit 0 ;;
++esac
+ # discover unsupported vendor power HAL modes by monitoring logcat for
+ # "unknown type" / "unsupported" errors after boot.  runs briefly after
+ # boot and populates a persist property so the framework can skip those

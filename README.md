@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_zh.md) | [Technical Deep Dive](docs/TECHNICAL_DEEP_DIVE.md)
 
-Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL 5.0 → 4.0 audio bridge, SELinux/seccomp/init configuration patches, and an offline EXT4 GSI image patcher to boot and daily-drive **Android 17 (`LineageOS 24.0`)** on **Huawei/Honor Kirin 970** devices keeping their stock **Linux `4.9.148`** kernel and EMUI 9.1 vendor partition.
+Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL bridges (Audio `5.0 → 4.0` & Radio/Telephony `1.4 → 1.1`), SELinux/seccomp/init configuration patches, and an offline EXT4 GSI image patcher to boot and daily-drive **Android 17 (`LineageOS 24.0`)** on **Huawei/Honor Kirin 970** devices keeping their stock **Linux `4.9.148`** kernel and EMUI 9.1 vendor partition.
 
 > **Important Legal & Repository Policy**: This repository contains **zero proprietary vendor blobs, APKs, APEX images, or prebuilt binaries**. You build the small C helpers locally from source (linking only against your own device's extracted `libc.so` / `liblog.so`) and patch your own GSI image locally.
 
@@ -12,7 +12,7 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL 5.0 → 4
 
 | Item | Details |
 | :--- | :--- |
-| **Tested Device** | Honor Play (`COR-AL00`, HiSilicon Kirin 970 / `hi3670`, UFS storage) |
+| **Tested Device** | Honor Play (`COR-AL00` / `COR-AL10`, HiSilicon Kirin 970 / `hi3670`, UFS storage) |
 | **Stock Base** | EMUI 9.1 vendor/kernel (`Linux 4.9.148`, untouched `boot`/`kernel`/`vbmeta`) |
 | **Target GSI** | `lineage-24.0-20261210-UNOFFICIAL-EXT4-arm64_buN4.img` (Android 17, TrebleDroid + RestlessOS 4.9 patches) |
 | **Recovery** | SHRP / TWRP for Kirin 970 UFS (`system` partition ~2.765 GiB) |
@@ -25,6 +25,8 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL 5.0 → 4
 | **Boot / `init` / `vold` / `apexd`** | ✅ Working | Verified binary patches (#1–#3) + Kirin `/sec_storage` init & `rw-system.sh` (#5) |
 | **Wi-Fi / Mobile / DNS / VPN** | ✅ Working | `libnetd_resolv.so` eBPF stub (#4) bind-mounted on `load-bpf-programs` |
 | **Local Audio (Speaker, Mic, Effects)** | ✅ Working | Custom zero-CFI C `/dev/hwbinder` HIDL `5.0 <-> 4.0` daemon bridge (#12) |
+| **Telephony / RIL (`IRadio`)** | ✅ Bound (`1.4`) | Custom zero-CFI C `/dev/hwbinder` HIDL `1.4 <-> 1.1` bridge (#13); stock Balong baseband & DSDS slots initialized cleanly (`SIM_ABSENT` verified; live SIM call/LTE check recommended) |
+| **CPU Idle & Thermals** | ✅ Working | MTK `power-mode-monitor.sh` guard (#14) + RIL bridge (#13) eliminate ~330% idle spin (`~98%` idle) |
 | **Bluetooth** | ✅ Working | `libscs_restore.so` `x18` ShadowCallStack restoration in `app_process64` (#10) |
 | **Hardware Widevine DRM 1.1** | ✅ Working | Isolated 32-bit `libdexfile.so` ABI stub (#11) + Bionic-first `LD_LIBRARY_PATH` + VNDK v28 |
 | **Google Mobile Services (GMS)** | ✅ Working | Unpacked `gmssystem` APEX into `/system/product/priv-app` without loop mount (#9) |
@@ -34,7 +36,7 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL 5.0 → 4
 
 ---
 
-## Complete Patch Inventory (Patches #1 – #12)
+## Complete Patch Inventory (Patches #1 – #14)
 
 | # | Area | What It Fixes | Implementation |
 | :---: | :--- | :--- | :--- |
@@ -50,6 +52,8 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL 5.0 → 4
 | **10** | Bluetooth (`app_process64` + `libscs_restore.so`) | Restores AArch64 ShadowCallStack pointer `x18` across `fork()` after legacy pre-A10 `libGLES_mali.so` preload clobbers `x18` | `src/scs-restore/` + `patchelf` |
 | **11** | Widevine DRM 1.1 (`libdexfile.so` stub) | Supplies isolated 32-bit `art::` ABI symbols for legacy `/vendor/preavs/lib/libunwindstack.so` and orders `LD_LIBRARY_PATH` so ART & `libdl.so` are never shadowed | `src/widevine-libdexfile-stub/` + `patches/init/` |
 | **12** | Local Audio (`android.hardware.audio@5.0-bridge`) | Standalone zero-CFI C `/dev/hwbinder` bridge translating Android 17 `@5.0` Audio & Effect calls to stock vendor `@4.0` HALs (including 64B→8B `SinkMetadata` translation) | `src/audio-hidl5-to-4-bridge/`, `patches/vintf/`, `patches/selinux/` |
+| **13** | Telephony / RIL (`android.hardware.radio@1.4-bridge`) | Standalone zero-CFI C `/dev/hwbinder` bridge translating Android 17 `@1.4` `IRadio`/`IRadioResponse`/`IRadioIndication` calls to stock vendor `@1.1` HALs (`slot1`/`slot2`), eliminating `RADIO_NOT_AVAILABLE` & 180% `PhoneSwitcher` spin | `src/radio-hidl14-to-11-bridge/`, `patches/vintf/`, `patches/selinux/`, `patches/init/` |
+| **14** | `/system/bin/power-mode-monitor.sh` | Early-exits on `kirin970`/`hi3670` so the MTK-only monitor cannot spin a core running `logcat -b all -d -e setMode` | `patches/rw-system/power-mode-monitor-kirin970.patch` |
 
 ---
 
@@ -65,7 +69,7 @@ Open-source C compatibility shims, out-of-process `/dev/hwbinder` HIDL 5.0 → 4
   - `libc.so` from `/apex/com.android.runtime/lib64/bionic/libc.so`
   - `liblog.so` from `/system/lib64/liblog.so`
 
-### Compile All Three Native Targets
+### Compile All Four Native Targets
 
 ```bash
 export LIBC=/path/to/pulled/libc.so
@@ -74,12 +78,14 @@ export LIBLOG=/path/to/pulled/liblog.so
 make -C src/scs-restore LIBC="$LIBC"
 make -C src/widevine-libdexfile-stub
 make -C src/audio-hidl5-to-4-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
+make -C src/radio-hidl14-to-11-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
 ```
 
 Outputs produced locally:
 - `src/scs-restore/libscs_restore.so`
 - `src/widevine-libdexfile-stub/libdexfile.so`
 - `src/audio-hidl5-to-4-bridge/android.hardware.audio@5.0-bridge`
+- `src/radio-hidl14-to-11-bridge/android.hardware.radio@1.4-bridge`
 
 ---
 
@@ -97,7 +103,7 @@ Outputs produced locally:
    python3 scripts/patch_gsi.py --image system_patched.img
    e2fsck -fy system_patched.img
    ```
-   *(Optional flags: `--dry-run`, `--netd-resolv /path/to/libnetd_resolv.so`, `--skip-gms`, `--skip-virt`, `--enable-adb-root`.)*
+   *(Optional flags: `--dry-run`, `--scs-restore`, `--libdexfile`, `--audio-bridge`, `--radio-bridge`, `--netd-resolv`, `--skip-gms`, `--skip-virt`, `--trim-unused-vndk`, `--enable-adb-root`.)*
 
 ---
 

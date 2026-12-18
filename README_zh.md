@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README_zh.md) | [技术深度解析](docs/TECHNICAL_DEEP_DIVE.md)
 
-本项目提供一套完整的开源 C 兼容垫片、进程外 `/dev/hwbinder` HIDL 5.0 → 4.0 音频桥接守护进程、SELinux/seccomp/init 配置补丁以及离线 EXT4 GSI 修补脚本，让 **华为/荣耀 麒麟 970（Kirin 970）** 机型在不替换原厂 **Linux `4.9.148`** 内核与 EMUI 9.1 vendor 分区的前提下，稳定点亮并日常运行 **Android 17 (`LineageOS 24.0`) GSI**。
+本项目提供一套完整的开源 C 兼容垫片、进程外 `/dev/hwbinder` HIDL 桥接守护进程（音频 `5.0 → 4.0` 与基带通信 `1.4 → 1.1`）、SELinux/seccomp/init 配置补丁以及离线 EXT4 GSI 修补脚本，让 **华为/荣耀 麒麟 970（Kirin 970）** 机型在不替换原厂 **Linux `4.9.148`** 内核与 EMUI 9.1 vendor 分区的前提下，稳定点亮并日常运行 **Android 17 (`LineageOS 24.0`) GSI**。
 
 > **开源合规说明**：本仓库**不包含任何闭源厂商二进制文件、APK、APEX 镜像或预编译产物**。所有 C 语言组件均需你在本地从源码编译（仅在链接阶段引用从你自己的设备/镜像提取的 `libc.so` 与 `liblog.so` 作为符号表），再在本地离线修补你自己的 GSI 镜像。
 
@@ -12,7 +12,7 @@
 
 | 项目 | 实测详情 |
 | :--- | :--- |
-| **验证机型** | 荣耀 Play（`COR-AL00`，海思麒麟 970 / `hi3670`，UFS 闪存） |
+| **验证机型** | 荣耀 Play（`COR-AL00` / `COR-AL10`，海思麒麟 970 / `hi3670`，UFS 闪存） |
 | **底层环境** | EMUI 9.1 原厂 vendor 与内核（`Linux 4.9.148`，原厂 `boot`/`kernel`/`vbmeta` 保持不动） |
 | **目标系统** | `lineage-24.0-20261210-UNOFFICIAL-EXT4-arm64_buN4.img`（Android 17，含 TrebleDroid + RestlessOS 4.9 补丁） |
 | **Recovery** | 麒麟 970 UFS 版 SHRP / TWRP（`system` 分区约 2.765 GiB） |
@@ -25,6 +25,8 @@
 | **启动链（`init` / `vold` / `apexd`）** | ✅ 正常 | 二进制绕过补丁（#1–#3）+ 华为 `/sec_storage` init 与 `rw-system.sh`（#5） |
 | **Wi-Fi / 蜂窝网络 / DNS / VPN** | ✅ 正常 | `libnetd_resolv.so` eBPF 桩补丁（#4），在 `load-bpf-programs` 阶段 bind-mount 覆盖 |
 | **本地音频（扬声器、麦克风、音效）** | ✅ 正常 | 零 CFI 进程外 C 语言 `/dev/hwbinder` HIDL `5.0 <-> 4.0` 桥接服务（#12） |
+| **基带通信 / RIL（`IRadio`）** | ✅ 已绑定（`1.4`） | 零 CFI 进程外 C 语言 `/dev/hwbinder` HIDL `1.4 <-> 1.1` 桥接服务（#13）；已正常读取双卡巴龙基带版本与卡槽状态（无卡 `SIM_ABSENT` 已验；实卡通话/流量待用户插卡实测） |
+| **CPU 空闲功耗与温控** | ✅ 正常 | 禁用 MTK 专用 `power-mode-monitor.sh`（#14）并消除 `PhoneSwitcher` 死循环，整机空闲率恢复至 `~98%` |
 | **蓝牙（Bluetooth）** | ✅ 正常 | 向 `app_process64` 注入 `libscs_restore.so`，在 `fork()` 前后恢复被旧 Mali 驱动破坏的 `x18` ShadowCallStack 指针（#10） |
 | **硬件 Widevine DRM 1.1** | ✅ 正常 | 隔离 32 位 `libdexfile.so` ABI 桩库（#11）+ Bionic 优先 `LD_LIBRARY_PATH` 排序 + VNDK v28 |
 | **Google 基础服务（GMS）** | ✅ 正常 | 将 `gmssystem` APEX 解包平铺至 `/system/product/priv-app`，绕过 4.9 内核 loop 挂载限制（#9） |
@@ -34,7 +36,7 @@
 
 ---
 
-## 全部 12 项补丁清单（Patches #1 – #12）
+## 全部 14 项补丁清单（Patches #1 – #14）
 
 | 编号 | 模块/位置 | 解决的核心问题 | 对应文件 |
 | :---: | :--- | :--- | :--- |
@@ -50,6 +52,8 @@
 | **#10** | 蓝牙（`app_process64` + `libscs_restore.so`） | 在 Android 10 之前的闭源 `libGLES_mali.so` 污染 `x18` 后，于每次 `fork()` 自动恢复 `app_process64` 的 16 KiB ShadowCallStack | `src/scs-restore/` + `patchelf` |
 | **#11** | Widevine DRM 1.1（`libdexfile.so` 桩） | 为 `/vendor/preavs/lib/libunwindstack.so` 在隔离目录提供 8 个 32 位 `art::` ABI 导出符号，并按 Bionic → preavs → VNDK v28 → stub 排序 `LD_LIBRARY_PATH` | `src/widevine-libdexfile-stub/`、`patches/init/` |
 | **#12** | 本地真音频（`android.hardware.audio@5.0-bridge`） | 自研零 CFI 依赖纯 C 进程外 `/dev/hwbinder` 桥接器，将 Android 17 Audio/Effect `@5.0` 调用实时翻译为原厂 `@4.0` HAL（含 `SinkMetadata` 64B→8B 重打包） | `src/audio-hidl5-to-4-bridge/`、`patches/vintf/`、`patches/selinux/` |
+| **#13** | 基带 RIL 桥接（`android.hardware.radio@1.4-bridge`） | 自研零 CFI 依赖纯 C 进程外 `/dev/hwbinder` 桥接器，将 Android 17 `@1.4` `IRadio`/`IRadioResponse`/`IRadioIndication` 实时翻译为原厂 `@1.1` HAL（`slot1`/`slot2`），彻底消除 `RADIO_NOT_AVAILABLE` 与 `PhoneSwitcher` 180% 死循环 | `src/radio-hidl14-to-11-bridge/`、`patches/vintf/`、`patches/selinux/`、`patches/init/` |
+| **#14** | `/system/bin/power-mode-monitor.sh` | 在 `kirin970`/`hi3670` 上提前退出，防止该 MTK 专用脚本反复全量拉取 `logcat -b all -d -e setMode` 吃满单核并拖慢 `logd` | `patches/rw-system/power-mode-monitor-kirin970.patch` |
 
 ---
 
@@ -74,6 +78,7 @@ export LIBLOG=/path/to/pulled/liblog.so
 make -C src/scs-restore LIBC="$LIBC"
 make -C src/widevine-libdexfile-stub
 make -C src/audio-hidl5-to-4-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
+make -C src/radio-hidl14-to-11-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
 ```
 
 ---
@@ -92,7 +97,7 @@ make -C src/audio-hidl5-to-4-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
    python3 scripts/patch_gsi.py --image system_patched.img
    e2fsck -fy system_patched.img
    ```
-   *（可选参数：`--dry-run`、`--netd-resolv /path/to/libnetd_resolv.so`、`--skip-gms`、`--skip-virt`、`--enable-adb-root`。）*
+   *（可选参数：`--dry-run`、`--scs-restore`、`--libdexfile`、`--audio-bridge`、`--radio-bridge`、`--netd-resolv`、`--skip-gms`、`--skip-virt`、`--trim-unused-vndk`、`--enable-adb-root`。）*
 
 ---
 

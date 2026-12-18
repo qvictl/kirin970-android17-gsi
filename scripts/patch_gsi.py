@@ -280,13 +280,14 @@ def resolve_built_artifact(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Apply Patches #1-#12 to an Android 17 EXT4 GSI system.img for Kirin 970"
+        description="Apply Patches #1-#14 to an Android 17 EXT4 GSI system.img for Kirin 970"
     )
     parser.add_argument("--image", required=True, type=Path, help="Input LineageOS 24.0 EXT4 system.img")
     parser.add_argument("--out", type=Path, help="Optional output path (copies --image first)")
     parser.add_argument("--scs-restore", type=Path, help="Path to built libscs_restore.so")
     parser.add_argument("--libdexfile", type=Path, help="Path to built 32-bit libdexfile.so stub")
     parser.add_argument("--audio-bridge", type=Path, help="Path to built android.hardware.audio@5.0-bridge")
+    parser.add_argument("--radio-bridge", type=Path, help="Path to built android.hardware.radio@1.4-bridge")
     parser.add_argument("--netd-resolv", type=Path, help="Optional pre-extracted libnetd_resolv.so from tethering APEX")
     parser.add_argument("--skip-virt", action="store_true", help="Skip Patch #7 com.android.virt flattening")
     parser.add_argument("--skip-gms", action="store_true", help="Skip Patch #9 GMS APEX unpacking")
@@ -321,6 +322,11 @@ def main() -> int:
         args.audio_bridge,
         REPO_ROOT / "src/audio-hidl5-to-4-bridge/android.hardware.audio@5.0-bridge",
         "android.hardware.audio@5.0-bridge",
+    )
+    radio_bridge = resolve_built_artifact(
+        args.radio_bridge,
+        REPO_ROOT / "src/radio-hidl14-to-11-bridge/android.hardware.radio@1.4-bridge",
+        "android.hardware.radio@1.4-bridge",
     )
 
     work_img = args.image
@@ -402,7 +408,7 @@ def main() -> int:
                 file=sys.stderr,
             )
 
-        print("=== [Patches #5, #11, #12] Rootfs mountpoints, Init RC, VINTF manifest, Widevine stub, Audio bridge ===")
+        print("=== [Patches #5, #11-#14] Rootfs mountpoints, Init RC, VINTF manifests, Widevine stub, Audio & Radio bridges ===")
         for mnt_dir in ("/modem_log", "/preavs", "/splash2"):
             ext4.ensure_dir(mnt_dir, "u:object_r:rootfs:s0")
         ext4.ensure_dir("/sec_storage", "u:object_r:teecd_data_file:s0")
@@ -414,6 +420,11 @@ def main() -> int:
         ext4.write_file(
             REPO_ROOT / "patches/vintf/audio_hidl5_bridge.xml",
             "/system/etc/vintf/manifest/audio_hidl5_bridge.xml",
+            MODE_FILE_644,
+        )
+        ext4.write_file(
+            REPO_ROOT / "patches/vintf/radio_hidl14_bridge.xml",
+            "/system/etc/vintf/manifest/radio_hidl14_bridge.xml",
             MODE_FILE_644,
         )
         ext4.ensure_dir("/system/phh/widevine_lib", "u:object_r:system_lib_file:s0")
@@ -430,14 +441,32 @@ def main() -> int:
             "u:object_r:hal_audio_sysbta_exec:s0",
             gid=2000,
         )
+        ext4.write_file(
+            radio_bridge,
+            "/system/bin/hw/android.hardware.radio@1.4-bridge",
+            MODE_FILE_755,
+            "u:object_r:hal_radio_bridge_exec:s0",
+            gid=2000,
+        )
         # Ensure deprecated Patch #8 null audio HAL artifact is absent
         ext4.remove_if_exists("/system/lib64/hw/audio.null.default.so")
 
-        print("=== [Patches #5, #12] SELinux CIL & file_contexts ===")
+        print("=== [Patches #5, #12, #13] SELinux CIL & file_contexts ===")
         cil_local = tmp / "system_ext_sepolicy.cil"
         ext4.dump("/system/system_ext/etc/selinux/system_ext_sepolicy.cil", cil_local)
         cil_patch = (REPO_ROOT / "patches/selinux/kirin970_a17.cil").read_text()
+        radio_marker = ";; Kirin 970 Android 17 radio HIDL 1.4->1.1 bridge"
         if append_if_missing(cil_local, cil_patch, "(allow phhsu_daemon logcat_exec"):
+            ext4.write_file(
+                cil_local,
+                "/system/system_ext/etc/selinux/system_ext_sepolicy.cil",
+                MODE_FILE_644,
+            )
+        elif radio_marker in cil_patch and append_if_missing(
+            cil_local,
+            cil_patch[cil_patch.index(radio_marker):],
+            "(type hal_radio_bridge)",
+        ):
             ext4.write_file(
                 cil_local,
                 "/system/system_ext/etc/selinux/system_ext_sepolicy.cil",
@@ -448,8 +477,13 @@ def main() -> int:
 
         fc_local = tmp / "system_ext_file_contexts"
         ext4.dump("/system/system_ext/etc/selinux/system_ext_file_contexts", fc_local)
-        fc_patch = (REPO_ROOT / "patches/selinux/kirin970_file_contexts.append").read_text()
-        if append_if_missing(fc_local, fc_patch, "android\\.hardware\\.audio@5\\.0-bridge"):
+        fc_lines = [ln for ln in (REPO_ROOT / "patches/selinux/kirin970_file_contexts.append").read_text().splitlines() if ln.strip()]
+        fc_changed = False
+        for ln in fc_lines:
+            key = ln.split()[0]
+            if append_if_missing(fc_local, ln + "\n", key):
+                fc_changed = True
+        if fc_changed:
             ext4.write_file(
                 fc_local,
                 "/system/system_ext/etc/selinux/system_ext_file_contexts",
@@ -459,7 +493,7 @@ def main() -> int:
         else:
             print("  -> system_ext_file_contexts already contains Kirin 970 contexts")
 
-        print("=== [Patches #5, #6] mediacodec.policy, rw-system.sh, vndk-detect & build.prop ===")
+        print("=== [Patches #5, #6, #14] mediacodec.policy, rw-system.sh, vndk-detect, power-mode-monitor & build.prop ===")
         mc_local = tmp / "mediacodec.policy"
         ext4.dump("/system/etc/seccomp_policy/mediacodec.policy", mc_local)
         if apply_unified_patch_fallback(
@@ -491,6 +525,16 @@ def main() -> int:
             tmp / "vd_work.sh",
         ):
             ext4.write_file(vd_local, "/system/bin/vndk-detect", MODE_FILE_755, "u:object_r:vndk_detect_exec:s0", gid=2000)
+
+        if ext4.exists("/system/bin/power-mode-monitor.sh"):
+            pm_local = tmp / "power-mode-monitor.sh"
+            ext4.dump("/system/bin/power-mode-monitor.sh", pm_local)
+            if apply_unified_patch_fallback(
+                pm_local,
+                REPO_ROOT / "patches/rw-system/power-mode-monitor-kirin970.patch",
+                tmp / "pm_work.sh",
+            ):
+                ext4.write_file(pm_local, "/system/bin/power-mode-monitor.sh", MODE_FILE_755, "u:object_r:system_file:s0", gid=2000)
 
         if ext4.exists("/system/product/etc/build.prop"):
             replace_exact_line(

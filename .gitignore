@@ -11,6 +11,7 @@
 *.capex
 *.jar
 src/audio-hidl5-to-4-bridge/android.hardware.audio@5.0-bridge
+src/radio-hidl14-to-11-bridge/android.hardware.radio@1.4-bridge
 
 # Working directories & sysroot pulls
 work/

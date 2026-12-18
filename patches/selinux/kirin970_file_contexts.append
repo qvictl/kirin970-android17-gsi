@@ -2,4 +2,5 @@
 /splash2(/.*)?        u:object_r:splash2_data_file:s0
 /modem_log(/.*)?      u:object_r:modem_log_file:s0
 /system/bin/hw/android\.hardware\.audio@5\.0-bridge u:object_r:hal_audio_sysbta_exec:s0
+/system/bin/hw/android\.hardware\.radio@1\.4-bridge u:object_r:hal_radio_bridge_exec:s0
 /system/phh/widevine_lib(/.*)? u:object_r:system_lib_file:s0
