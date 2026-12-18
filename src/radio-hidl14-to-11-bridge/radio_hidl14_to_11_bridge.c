@@ -294,6 +294,7 @@ struct binder_version {
 #define TX_RADIO_DIAL 11U
 #define TX_RADIO_GET_SIGNAL_STRENGTH 20U
 #define TX_RADIO_SETUP_DATA_CALL 28U
+#define TX_RADIO_ICC_IO_FOR_APP 29U
 #define TX_RADIO_DEACTIVATE_DATA_CALL 40U
 #define TX_RADIO_SET_PREF_NW_TYPE 65U
 #define TX_RADIO_GET_PREF_NW_TYPE 66U
@@ -329,6 +330,7 @@ struct binder_version {
 #define TX_RESP_GET_VOICE_REG_STATE 20U
 #define TX_RESP_GET_DATA_REG_STATE 21U
 #define TX_RESP_SETUP_DATA_CALL 27U
+#define TX_RESP_ICC_IO_FOR_APP 28U
 #define TX_RESP_GET_DATA_CALL_LIST 54U
 #define TX_RESP_SET_PREF_NW_TYPE 64U
 #define TX_RESP_GET_PREF_NW_TYPE 65U
@@ -360,7 +362,10 @@ struct binder_version {
 /* IRadioIndication 1.0..1.4 transaction codes */
 #define TX_IND_CURRENT_SIGNAL_STRENGTH 9U
 #define TX_IND_DATA_CALL_LIST_CHANGED 10U
+#define TX_IND_SIM_STATUS_CHANGED 19U
 #define TX_IND_CELL_INFO_LIST 35U
+
+#define BRIDGE_ICCID_SERIAL_BASE 0x7FFF1000
 
 #define TX_IND_CELL_INFO_LIST_1_4 55U
 #define TX_IND_DATA_CALL_LIST_CHANGED_1_4 58U
@@ -423,6 +428,25 @@ struct V14_CardStatus {
     struct hidl_string_wire atr;
     struct hidl_string_wire iccid;
     struct hidl_string_wire eid;
+};
+
+struct V10_IccIo {
+    int32_t command;
+    int32_t fileId;
+    struct hidl_string_wire path;
+    int32_t p1;
+    int32_t p2;
+    int32_t p3;
+    uint32_t pad0;
+    struct hidl_string_wire data;
+    struct hidl_string_wire pin2;
+    struct hidl_string_wire aid;
+};
+
+struct V10_IccIoResult {
+    int32_t sw1;
+    int32_t sw2;
+    struct hidl_string_wire simResponse;
 };
 
 struct V10_GsmSignalStrength {
@@ -915,10 +939,33 @@ _Static_assert(sizeof(struct V14_CellInfoUnion) == 128, "V14_CellInfoUnion size"
 _Static_assert(sizeof(struct V14_CellInfo) == 136, "V14_CellInfo size");
 _Static_assert(sizeof(struct V14_CarrierRestrictionsWithPriority) == 40, "V14_CarrierRestr size");
 _Static_assert(sizeof(struct V10_Dial) == 40, "V10_Dial size");
+_Static_assert(sizeof(struct V10_IccIo) == 88, "V10_IccIo size");
+_Static_assert(offsetof(struct V10_IccIo, path) == 8, "V10_IccIo.path");
+_Static_assert(offsetof(struct V10_IccIo, p1) == 24, "V10_IccIo.p1");
+_Static_assert(offsetof(struct V10_IccIo, data) == 40, "V10_IccIo.data");
+_Static_assert(offsetof(struct V10_IccIo, pin2) == 56, "V10_IccIo.pin2");
+_Static_assert(offsetof(struct V10_IccIo, aid) == 72, "V10_IccIo.aid");
+_Static_assert(sizeof(struct V10_IccIoResult) == 24, "V10_IccIoResult size");
+_Static_assert(offsetof(struct V10_IccIoResult, simResponse) == 8, "V10_IccIoResult.simResponse");
 
 /* ---- Bridge Slot & Proxy State ---- */
 
 #define PROXY_MAGIC 0x52494c34U
+#define MAX_CARD_APPS 8
+#define MAX_DEFERRED_CS 4
+
+typedef struct {
+    struct V10_AppStatus app;
+    char aid[64];
+    char label[64];
+} SavedCardApp;
+
+typedef struct {
+    struct RadioResponseInfo info;
+    struct V10_CardStatus cs;
+    uint32_t app_cnt;
+    SavedCardApp apps[MAX_CARD_APPS];
+} DeferredCardStatus;
 
 typedef enum {
     KIND_RADIO_SLOT = 1,
@@ -955,6 +1002,15 @@ typedef struct RadioSlot {
     int32_t emerg_serials[EMERG_SERIAL_RING];
     uint8_t emerg_valid[EMERG_SERIAL_RING];
     size_t emerg_head;
+
+    char cached_iccid[32];
+    bool iccid_query_inflight;
+    int32_t iccid_query_serial;
+    uint32_t iccid_query_gen;
+    int32_t snoop_iccid_serial;
+    bool snoop_iccid_valid;
+    DeferredCardStatus deferred_cs[MAX_DEFERRED_CS];
+    uint32_t deferred_cs_cnt;
 
     ProxyObj *radio_proxy;
     ProxyObj *resp_proxy;
@@ -1867,6 +1923,179 @@ static void send_simple_resp_error(RadioSlot *slot, const char *tok, uint32_t re
     pb_free(&pb);
 }
 
+/* ---- EF_ICCID Cache, Decoder & Async Deferred CardStatus Helpers ---- */
+
+static void safe_copy_str(char *dst, size_t cap, const char *src) {
+    if (!dst || cap == 0) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t i = 0;
+    while (i + 1 < cap && src[i] != '\0') {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = '\0';
+}
+
+static int hex_upper_char(char c) {
+    if (c >= '0' && c <= '9') return c;
+    if (c >= 'A' && c <= 'F') return c;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 'A';
+    return -1;
+}
+
+static bool decode_iccid_bcd(const char *hex, char *out, size_t out_cap) {
+    if (!hex || !out || out_cap < 2) return false;
+    size_t len = strlen(hex);
+    if (len < 2 || (len & 1U) != 0) return false;
+    if (len >= out_cap) return false;
+
+    size_t pos = 0;
+    for (size_t i = 0; i < len; i += 2) {
+        int hi = hex_upper_char(hex[i + 1]);
+        int lo = hex_upper_char(hex[i]);
+        if (hi < 0 || lo < 0) return false;
+        out[pos++] = (char)hi;
+        out[pos++] = (char)lo;
+    }
+    while (pos > 0 && out[pos - 1] == 'F') {
+        pos--;
+    }
+    out[pos] = '\0';
+    return (pos >= 10 && pos <= 24);
+}
+
+static void emit_card_status_1_4(RadioSlot *slot, const DeferredCardStatus *dcs,
+                                 const char *iccid) {
+    uint32_t fw_resp = get_fw_resp_handle(slot);
+    if (fw_resp == 0) return;
+
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_RESP_1_4);
+    struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
+    if (oi) {
+        *oi = dcs->info;
+        pb_add_root_buf(&pb, oi, sizeof(*oi));
+    }
+
+    struct V14_CardStatus *out_cs =
+        (struct V14_CardStatus *)pb_alloc(&pb, sizeof(*out_cs));
+    ssize_t out_cs_idx = pb_add_root_buf(&pb, out_cs, sizeof(*out_cs));
+    if (out_cs && out_cs_idx >= 0) {
+        out_cs->base = dcs->cs;
+        out_cs->physicalSlotId = slot->slot_idx;
+        out_cs->pad0 = 0;
+
+        void *out_apps = NULL;
+        ssize_t out_apps_idx = pb_emit_vec_field(&pb, out_cs_idx, out_cs,
+                                                 offsetof(struct V14_CardStatus, base.applications),
+                                                 dcs->app_cnt, sizeof(struct V10_AppStatus),
+                                                 &out_apps);
+        for (uint32_t i = 0; out_apps && i < dcs->app_cnt; i++) {
+            size_t aoff = i * sizeof(struct V10_AppStatus);
+            struct V10_AppStatus *da = (struct V10_AppStatus *)((uint8_t *)out_apps + aoff);
+            *da = dcs->apps[i].app;
+            pb_emit_string(&pb, out_apps_idx, out_apps,
+                           aoff + offsetof(struct V10_AppStatus, aidPtr),
+                           dcs->apps[i].aid);
+            pb_emit_string(&pb, out_apps_idx, out_apps,
+                           aoff + offsetof(struct V10_AppStatus, appLabelPtr),
+                           dcs->apps[i].label);
+        }
+        pb_emit_string(&pb, out_cs_idx, out_cs, offsetof(struct V14_CardStatus, atr), "");
+        pb_emit_string(&pb, out_cs_idx, out_cs, offsetof(struct V14_CardStatus, iccid),
+                       iccid ? iccid : "");
+        pb_emit_string(&pb, out_cs_idx, out_cs, offsetof(struct V14_CardStatus, eid), "");
+    }
+
+    send_pb_oneway(fw_resp, TX_RESP_GET_ICC_CARD_STATUS_1_4, &pb);
+    pb_free(&pb);
+}
+
+static void flush_deferred_card_statuses(RadioSlot *slot) {
+    DeferredCardStatus local_dcs[MAX_DEFERRED_CS];
+    uint32_t cnt = 0;
+    char local_iccid[32];
+
+    pthread_mutex_lock(&slot->lock);
+    cnt = slot->deferred_cs_cnt;
+    if (cnt > MAX_DEFERRED_CS) cnt = MAX_DEFERRED_CS;
+    for (uint32_t i = 0; i < cnt; i++) {
+        local_dcs[i] = slot->deferred_cs[i];
+    }
+    safe_copy_str(local_iccid, sizeof(local_iccid), slot->cached_iccid);
+    slot->deferred_cs_cnt = 0;
+    slot->iccid_query_inflight = false;
+    pthread_mutex_unlock(&slot->lock);
+
+    for (uint32_t i = 0; i < cnt; i++) {
+        emit_card_status_1_4(slot, &local_dcs[i], local_iccid);
+    }
+}
+
+typedef struct {
+    RadioSlot *slot;
+    uint32_t gen;
+} IccidTimeoutArg;
+
+static void *iccid_timeout_thread(void *arg) {
+    IccidTimeoutArg *ta = (IccidTimeoutArg *)arg;
+    RadioSlot *slot = ta->slot;
+    uint32_t gen = ta->gen;
+    free(ta);
+
+    usleep(1500000);
+
+    pthread_mutex_lock(&slot->lock);
+    bool timed_out = (slot->iccid_query_inflight && slot->iccid_query_gen == gen);
+    pthread_mutex_unlock(&slot->lock);
+
+    if (timed_out) {
+        ALOGW("slot%d EF_ICCID query timed out (gen=%u); flushing CardStatus with empty iccid",
+              slot->slot_idx + 1, gen);
+        flush_deferred_card_statuses(slot);
+    }
+    return NULL;
+}
+
+static void send_internal_read_iccid(RadioSlot *slot, int32_t serial, const char *aid) {
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_1_0);
+    pb_write_i32(&pb, serial);
+
+    struct V10_IccIo *io = (struct V10_IccIo *)pb_alloc(&pb, sizeof(*io));
+    ssize_t io_idx = pb_add_root_buf(&pb, io, sizeof(*io));
+    if (io && io_idx >= 0) {
+        io->command = 0xB0;
+        io->fileId = 0x2FE2;
+        io->p1 = 0;
+        io->p2 = 0;
+        io->p3 = 10;
+        pb_emit_string(&pb, io_idx, io, offsetof(struct V10_IccIo, path), "3F00");
+        pb_emit_string(&pb, io_idx, io, offsetof(struct V10_IccIo, data), "");
+        pb_emit_string(&pb, io_idx, io, offsetof(struct V10_IccIo, pin2), "");
+        pb_emit_string(&pb, io_idx, io, offsetof(struct V10_IccIo, aid), aid ? aid : "");
+    }
+    send_pb_to_vendor(slot, TX_RADIO_ICC_IO_FOR_APP, &pb);
+    pb_free(&pb);
+}
+
+static void send_synthetic_sim_status_changed(RadioSlot *slot) {
+    uint32_t fw_ind = get_fw_ind_handle(slot);
+    if (fw_ind == 0) return;
+
+    HidlParcelBuilder pb;
+    pb_init(&pb);
+    pb_write_iface_token(&pb, TOK_RADIO_IND_1_0);
+    pb_write_i32(&pb, 0); /* RadioIndicationType::UNSOLICITED */
+    send_pb_oneway(fw_ind, TX_IND_SIM_STATUS_CHANGED, &pb);
+    pb_free(&pb);
+}
+
 /* ---- Struct Upgrade / Downgrade Translators ---- */
 
 static void upgrade_signal_strength(const struct V10_SignalStrength *in,
@@ -2213,6 +2442,11 @@ static void handle_set_response_functions(RadioSlot *slot, const struct binder_t
     uint32_t old_ind_h = slot->fw_ind_handle;
     slot->fw_resp_handle = new_resp_h;
     slot->fw_ind_handle = new_ind_h;
+    slot->cached_iccid[0] = '\0';
+    slot->deferred_cs_cnt = 0;
+    slot->iccid_query_inflight = false;
+    slot->iccid_query_gen++;
+    slot->snoop_iccid_valid = false;
     pthread_mutex_unlock(&slot->lock);
 
     if (old_resp_h) binder_release_handle(old_resp_h);
@@ -2781,50 +3015,164 @@ static void handle_vendor_response(RadioSlot *slot, const struct binder_transact
                 pr_read_root_buf(&pr, sizeof(struct V10_CardStatus), &cs_idx);
             if (!cs_bbo || !cs_bbo->buffer) goto bail_pb;
 
-            out_code = TX_RESP_GET_ICC_CARD_STATUS_1_4;
-            pb_write_iface_token(&pb, TOK_RADIO_RESP_1_4);
-            struct RadioResponseInfo *oi = (struct RadioResponseInfo *)pb_alloc(&pb, sizeof(*oi));
-            if (oi) { *oi = *in_info; pb_add_root_buf(&pb, oi, sizeof(*oi)); }
-
             const struct V10_CardStatus *in_cs =
                 (const struct V10_CardStatus *)(uintptr_t)cs_bbo->buffer;
-            struct V14_CardStatus *out_cs =
-                (struct V14_CardStatus *)pb_alloc(&pb, sizeof(*out_cs));
-            ssize_t out_cs_idx = pb_add_root_buf(&pb, out_cs, sizeof(*out_cs));
-            if (out_cs && out_cs_idx >= 0) {
-                out_cs->base = *in_cs;
-                out_cs->physicalSlotId = slot->slot_idx;
+            DeferredCardStatus dcs;
+            memset(&dcs, 0, sizeof(dcs));
+            dcs.info = *in_info;
+            dcs.cs = *in_cs;
 
-                uint32_t acnt = 0;
-                size_t in_apps_idx = (size_t)-1;
-                const uint8_t *in_apps = pr_read_child_vec(&pr, cs_idx, (const uint8_t *)in_cs,
-                                                           offsetof(struct V10_CardStatus, applications),
-                                                           0, sizeof(struct V10_AppStatus),
-                                                           &acnt, &in_apps_idx);
-                void *out_apps = NULL;
-                ssize_t out_apps_idx = pb_emit_vec_field(&pb, out_cs_idx, out_cs,
-                                                         offsetof(struct V14_CardStatus, base.applications),
-                                                         in_apps ? acnt : 0,
-                                                         sizeof(struct V10_AppStatus), &out_apps);
-                for (uint32_t i = 0; in_apps && out_apps && i < acnt; i++) {
-                    size_t aoff = i * sizeof(struct V10_AppStatus);
-                    const struct V10_AppStatus *sa = (const struct V10_AppStatus *)(in_apps + aoff);
-                    struct V10_AppStatus *da = (struct V10_AppStatus *)((uint8_t *)out_apps + aoff);
-                    *da = *sa;
-                    pb_emit_string(&pb, out_apps_idx, out_apps,
-                                   aoff + offsetof(struct V10_AppStatus, aidPtr),
-                                   pr_read_child_str(&pr, in_apps_idx,
-                                                     offsetof(struct V10_AppStatus, aidPtr), aoff));
-                    pb_emit_string(&pb, out_apps_idx, out_apps,
-                                   aoff + offsetof(struct V10_AppStatus, appLabelPtr),
-                                   pr_read_child_str(&pr, in_apps_idx,
-                                                     offsetof(struct V10_AppStatus, appLabelPtr), aoff));
-                }
-                pb_emit_string(&pb, out_cs_idx, out_cs, offsetof(struct V14_CardStatus, atr), "");
-                pb_emit_string(&pb, out_cs_idx, out_cs, offsetof(struct V14_CardStatus, iccid), "");
-                pb_emit_string(&pb, out_cs_idx, out_cs, offsetof(struct V14_CardStatus, eid), "");
+            uint32_t acnt = 0;
+            size_t in_apps_idx = (size_t)-1;
+            const uint8_t *in_apps = pr_read_child_vec(&pr, cs_idx, (const uint8_t *)in_cs,
+                                                       offsetof(struct V10_CardStatus, applications),
+                                                       0, sizeof(struct V10_AppStatus),
+                                                       &acnt, &in_apps_idx);
+            if (!in_apps) acnt = 0;
+            if (acnt > MAX_CARD_APPS) acnt = MAX_CARD_APPS;
+            dcs.app_cnt = acnt;
+            for (uint32_t i = 0; i < acnt; i++) {
+                size_t aoff = i * sizeof(struct V10_AppStatus);
+                const struct V10_AppStatus *sa = (const struct V10_AppStatus *)(in_apps + aoff);
+                dcs.apps[i].app = *sa;
+                safe_copy_str(dcs.apps[i].aid, sizeof(dcs.apps[i].aid),
+                              pr_read_child_str(&pr, in_apps_idx,
+                                                offsetof(struct V10_AppStatus, aidPtr), aoff));
+                safe_copy_str(dcs.apps[i].label, sizeof(dcs.apps[i].label),
+                              pr_read_child_str(&pr, in_apps_idx,
+                                                offsetof(struct V10_AppStatus, appLabelPtr), aoff));
             }
-            break;
+
+            if (in_info->error != RADIO_ERR_NONE || dcs.cs.cardState != 1) {
+                pthread_mutex_lock(&slot->lock);
+                slot->cached_iccid[0] = '\0';
+                pthread_mutex_unlock(&slot->lock);
+                pb_free(&pb);
+                emit_card_status_1_4(slot, &dcs, "");
+                return;
+            }
+
+            char local_iccid[32];
+            char query_aid[64];
+            local_iccid[0] = '\0';
+            query_aid[0] = '\0';
+            bool start_query = false;
+            bool emit_now = false;
+            int32_t qserial = 0;
+            uint32_t qgen = 0;
+
+            pthread_mutex_lock(&slot->lock);
+            if (slot->cached_iccid[0] != '\0') {
+                safe_copy_str(local_iccid, sizeof(local_iccid), slot->cached_iccid);
+                emit_now = true;
+            } else if (slot->deferred_cs_cnt >= MAX_DEFERRED_CS) {
+                emit_now = true;
+            } else {
+                slot->deferred_cs[slot->deferred_cs_cnt++] = dcs;
+                if (!slot->iccid_query_inflight) {
+                    slot->iccid_query_inflight = true;
+                    slot->iccid_query_gen++;
+                    qgen = slot->iccid_query_gen;
+                    qserial = (int32_t)(BRIDGE_ICCID_SERIAL_BASE +
+                                        (slot->slot_idx << 8) +
+                                        (int32_t)(qgen & 0xFFU));
+                    slot->iccid_query_serial = qserial;
+                    int32_t gidx = dcs.cs.gsmUmtsSubscriptionAppIndex;
+                    if (gidx >= 0 && (uint32_t)gidx < dcs.app_cnt) {
+                        safe_copy_str(query_aid, sizeof(query_aid), dcs.apps[gidx].aid);
+                    } else if (dcs.app_cnt > 0) {
+                        safe_copy_str(query_aid, sizeof(query_aid), dcs.apps[0].aid);
+                    }
+                    start_query = true;
+                }
+            }
+            pthread_mutex_unlock(&slot->lock);
+
+            pb_free(&pb);
+            if (emit_now) {
+                emit_card_status_1_4(slot, &dcs, local_iccid);
+                return;
+            }
+            if (start_query) {
+                IccidTimeoutArg *ta = (IccidTimeoutArg *)malloc(sizeof(*ta));
+                if (ta) {
+                    ta->slot = slot;
+                    ta->gen = qgen;
+                    bionic_pthread_t tid = 0;
+                    if (pthread_create(&tid, NULL, iccid_timeout_thread, ta) == 0) {
+                        pthread_detach(tid);
+                    } else {
+                        free(ta);
+                    }
+                }
+                send_internal_read_iccid(slot, qserial, query_aid);
+            }
+            return;
+        }
+
+        case TX_RESP_ICC_IO_FOR_APP: {
+            pthread_mutex_lock(&slot->lock);
+            bool is_internal = (slot->iccid_query_inflight &&
+                                in_info->serial == slot->iccid_query_serial);
+            bool is_snoop = (!is_internal && slot->snoop_iccid_valid &&
+                             in_info->serial == slot->snoop_iccid_serial);
+            if (is_snoop) slot->snoop_iccid_valid = false;
+            pthread_mutex_unlock(&slot->lock);
+
+            if (!is_internal && !is_snoop) {
+                pb_free(&pb);
+                goto passthrough;
+            }
+
+            size_t res_idx = 0;
+            const struct binder_buffer_object *res_bbo =
+                pr_read_root_buf(&pr, sizeof(struct V10_IccIoResult), &res_idx);
+            const struct V10_IccIoResult *res =
+                (res_bbo && res_bbo->buffer)
+                    ? (const struct V10_IccIoResult *)(uintptr_t)res_bbo->buffer
+                    : NULL;
+            const char *sim_resp =
+                res ? pr_read_child_str(&pr, res_idx,
+                                        offsetof(struct V10_IccIoResult, simResponse), 0)
+                    : NULL;
+
+            char decoded[32];
+            bool ok = (in_info->error == RADIO_ERR_NONE && res &&
+                       res->sw1 == 0x90 && res->sw2 == 0x00 && sim_resp &&
+                       decode_iccid_bcd(sim_resp, decoded, sizeof(decoded)));
+
+            if (is_internal) {
+                if (ok) {
+                    pthread_mutex_lock(&slot->lock);
+                    safe_copy_str(slot->cached_iccid, sizeof(slot->cached_iccid), decoded);
+                    pthread_mutex_unlock(&slot->lock);
+                    ALOGI("slot%d cached EF_ICCID (len=%zu)", slot->slot_idx + 1, strlen(decoded));
+                } else {
+                    ALOGW("slot%d internal EF_ICCID read failed (err=%d sw1=0x%x sw2=0x%x)",
+                          slot->slot_idx + 1, in_info->error,
+                          res ? res->sw1 : -1, res ? res->sw2 : -1);
+                }
+                pb_free(&pb);
+                flush_deferred_card_statuses(slot);
+                return;
+            }
+
+            if (ok) {
+                bool need_notify = false;
+                pthread_mutex_lock(&slot->lock);
+                if (slot->cached_iccid[0] == '\0') {
+                    safe_copy_str(slot->cached_iccid, sizeof(slot->cached_iccid), decoded);
+                    need_notify = true;
+                }
+                pthread_mutex_unlock(&slot->lock);
+                if (need_notify) {
+                    ALOGI("slot%d snooped EF_ICCID (len=%zu); notifying simStatusChanged",
+                          slot->slot_idx + 1, strlen(decoded));
+                    send_synthetic_sim_status_changed(slot);
+                }
+            }
+            pb_free(&pb);
+            goto passthrough;
         }
 
         case TX_RESP_GET_CURRENT_CALLS: {
@@ -3061,6 +3409,12 @@ static void handle_vendor_indication(RadioSlot *slot, const struct binder_transa
     uint32_t fw_ind = get_fw_ind_handle(slot);
     if (fw_ind == 0) return;
 
+    if (tr->code == TX_IND_SIM_STATUS_CHANGED) {
+        pthread_mutex_lock(&slot->lock);
+        slot->cached_iccid[0] = '\0';
+        pthread_mutex_unlock(&slot->lock);
+    }
+
     if (tr->code != TX_IND_CURRENT_SIGNAL_STRENGTH &&
         tr->code != TX_IND_DATA_CALL_LIST_CHANGED &&
         tr->code != TX_IND_CELL_INFO_LIST) {
@@ -3152,6 +3506,25 @@ static void handle_transaction(const struct binder_transaction_data *tr) {
         if (tr->code == TX_RADIO_SET_RESPONSE_FUNCTIONS) {
             handle_set_response_functions(slot, tr);
         } else if (tr->code <= 136) {
+            if (tr->code == TX_RADIO_ICC_IO_FOR_APP) {
+                HidlParcelReader rpr;
+                pr_init(&rpr, tr);
+                int32_t fserial = 0;
+                if (pr_skip_iface_token(&rpr) && pr_read_i32(&rpr, &fserial)) {
+                    const struct binder_buffer_object *io_bbo =
+                        pr_read_root_buf(&rpr, sizeof(struct V10_IccIo), NULL);
+                    if (io_bbo && io_bbo->buffer) {
+                        const struct V10_IccIo *io =
+                            (const struct V10_IccIo *)(uintptr_t)io_bbo->buffer;
+                        if (io->command == 0xB0 && io->fileId == 0x2FE2) {
+                            pthread_mutex_lock(&slot->lock);
+                            slot->snoop_iccid_serial = fserial;
+                            slot->snoop_iccid_valid = true;
+                            pthread_mutex_unlock(&slot->lock);
+                        }
+                    }
+                }
+            }
             /* 1.0/1.1 calls already carry exact token & payload */
             size_t num_offs = tr->offsets_size / sizeof(binder_size_t);
             binder_size_t sg_sz = compute_sg_buffers_size(
