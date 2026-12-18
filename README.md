@@ -128,8 +128,25 @@ adb reboot
 
 ---
 
+## Live Hot-Patch & Verification (Already on Android 17)
+
+If a Kirin 970 device is already running this Android 17 GSI with **Rooted debugging** enabled, you can deploy the VoLTE `IRadioIms`, IMS SMS enum, CredMan post-boot, and USB ConfigFS fixes without reflashing the full `system` image:
+
+```bash
+make -C src/radio-hidl14-to-11-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
+./scripts/deploy_live.sh --dry-run    # Pull live files, show diffs, validate SELinux with secilc
+./scripts/deploy_live.sh              # Atomic install + reboot (use --no-reboot to defer)
+./scripts/verify_device.sh            # Read-only check of SELinux, USB, CredMan, and IMS/RIL logs
+```
+
+`deploy_live.sh` always compiles the candidate `system_ext_sepolicy.cil` with `secilc` on-device and aborts before remounting `/` if policy compilation fails.
+
+---
+
 ## Known Notes & Limitations
 
+- **Android 17 Linux Terminal / AVF / KVM Hardware Limitation**: Kirin 970's bootloader loads Huawei's signed closed-source **HHEE** hypervisor at EL2 (`load_hhee: new psci_method is hvc`), running Linux `4.9.148` at EL1. In addition, `/proc/config.gz` has `# CONFIG_KVM is not set`, `# CONFIG_VSOCKETS is not set`, `# CONFIG_VHOST_NET is not set`, and `# CONFIG_NAMESPACES is not set`. Native Android 17 Linux Terminal (AVF/`crosvm`) cannot run on stock Kirin 970; use a root Debian `chroot` (native speed) or software `QEMU` TCG if a Linux environment is needed.
+- **SHRP vs Huawei eRecovery**: Holding **Vol-Up + Power** while USB is attached boots Huawei's stock **eRecovery** (`erecovery_ramdisk`). Always unplug USB first, hold **Vol-Up + Power** until entering SHRP (`recovery_ramdisk`), and plug USB back in afterwards.
 - **SIM Card Hot-Plug**: Like other Treble GSIs on Kirin 970 EMUI 9.1 RIL blobs, inserting a SIM card while powered on may require a reboot to initialize baseband state cleanly.
 - **Byte-Pattern Matching Scope**: `scripts/binary_patches.py` uses unique AArch64 context signatures verified against `lineage-24.0-20261210-UNOFFICIAL-EXT4-arm64_buN4.img`. Newer GSI snapshots that recompile `init`, `vold`, `apexd`, or `libnetd_resolv.so` with different compiler output will trigger an explicit `MISMATCH` error rather than corrupting binaries.
 

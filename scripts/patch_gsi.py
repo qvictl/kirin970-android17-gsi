@@ -4,7 +4,7 @@
 Offline EXT4 GSI image patcher for Honor/Huawei Kirin 970 (Linux 4.9.148)
 running Android 17 (LineageOS 24.0 arm64_buN4 EXT4 builds).
 
-Applies Patches #1-#12 without requiring loop-mounting the outer system.img
+Applies Patches #1-#14 without requiring loop-mounting the outer system.img
 directly on host (manipulates EXT4 entries via debugfs -w), except optionally
 when extracting inner EROFS apex_payload.img containers (tries extract.erofs,
 fsck.erofs, or read-only loop mount automatically).

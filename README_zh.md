@@ -114,6 +114,29 @@ make -C src/radio-hidl14-to-11-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
 
 该脚本**仅刷写 `/dev/block/by-name/system` 分区**，采用 256 MiB 分片传输避免 Recovery 内存盘溢满，刷完自动执行 `e2fsck` 与 `resize2fs` 扩展分区。如果是跨大版本升级，首次启动前请先在 SHRP 中完整格式化 `userdata`（Iceows F2FS）。
 
+---
+
+## 已在 Android 17 上在线热部署与自检
+
+若设备已运行本套 Android 17 GSI 且开启了 **Root 调试（Rooted debugging）**，无需整包重刷 `system`，可直接安全热更新 VoLTE `IRadioIms`、IMS 短信枚举、CredMan 默认值与 USB ConfigFS 修复：
+
+```bash
+make -C src/radio-hidl14-to-11-bridge LIBC="$LIBC" LIBLOG="$LIBLOG"
+./scripts/deploy_live.sh --dry-run    # 拉取实机文件、展示 diff 并执行设备端 secilc 校验
+./scripts/deploy_live.sh              # 原子部署并重启（加 --no-reboot 可延后重启）
+./scripts/verify_device.sh            # 只读检查 SELinux、USB、CredMan 与 IMS/RIL 状态
+```
+
+`deploy_live.sh` 会先在设备端用 `secilc` 编译校验合并后的 `system_ext_sepolicy.cil`，失败则不会挂载读写 `/` 或覆盖任何文件。
+
+---
+
+## 已知限制与注意事项
+
+- **Android 17 原生 Linux 终端（AVF / KVM）硬件限制**：麒麟 970 启动链加载了华为签名的闭源 Hypervisor **HHEE** 占据 EL2（`load_hhee: new psci_method is hvc`），Linux `4.9.148` 内核只能运行在 EL1；同时 `/proc/config.gz` 中 `# CONFIG_KVM is not set`、`# CONFIG_VSOCKETS is not set`、`# CONFIG_VHOST_NET is not set`、`# CONFIG_NAMESPACES is not set`。因此原生 AVF 虚拟机无法运行；如需 Linux 环境可使用 Root Debian `chroot`（原速）或软件 `QEMU` TCG。
+- **SHRP 与华为 eRecovery 区分**：插着 USB 线按 **音量上 + 电源键** 会进入原厂中文「系统恢复（eRecovery）」；必须**先拔掉 USB 线**再按 **音量上 + 电源键** 才会进入 SHRP（`recovery_ramdisk`）。
+- **SIM 卡热插拔**：与其它 EMUI 9.1 麒麟 970 Treble GSI 一致，开机状态下插入 SIM 卡通常需要重启一次才能完整初始化基带。
+
 ## 开源许可
 
 本仓库中的所有自研 C 源码、脚本、补丁与文档均采用 **Apache License 2.0** 协议开源，详见 [LICENSE](LICENSE)。
