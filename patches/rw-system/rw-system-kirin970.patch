@@ -1,0 +1,81 @@
+--- a/system/bin/rw-system.sh
++++ b/system/bin/rw-system.sh
+@@ -919,23 +919,21 @@
+     chmod 0660 /dev/dsm
+ 
+     # The presence of /dev/dsm indicates that we have a teecd,
+-    # which needs /sec_storage and /data/sec_storage_data
+-
+-    mkdir -p /data/sec_storage_data
+-    chown system:system /data/sec_storage_data
+-    chcon -R u:object_r:teecd_data_file:s0 /data/sec_storage_data
++    # which needs /sec_storage (root:root 0600) and /data/sec_storage_data* (system:system 0700).
++
++    mkdir -p /data/sec_storage_data /data/sec_storage_data_users
++    chown system:system /data/sec_storage_data /data/sec_storage_data_users
++    chmod 0700 /data/sec_storage_data /data/sec_storage_data_users
++    chcon -R u:object_r:teecd_data_file:s0 /data/sec_storage_data /data/sec_storage_data_users
+ 
+     if mount | grep -q " on /sec_storage " ; then
+-        # /sec_storage is already mounted by the vendor, don't try to create and mount it
+-        # ourselves. However, some devices have /sec_storage owned by root, which means that
+-        # the fingerprint daemon (running as system) cannot access it.
+-        chown -R system:system /sec_storage
+-        chmod -R 0660 /sec_storage
+-        chcon -R u:object_r:teecd_data_file:s0 /sec_storage
++        chown root:root /sec_storage
++        chmod 0600 /sec_storage
++        chcon u:object_r:teecd_data_file:s0 /sec_storage
+     else
+-        # No /sec_storage provided by vendor, mount /data/sec_storage_data to it
+         mount /data/sec_storage_data /sec_storage
+-        chown system:system /sec_storage
++        chown root:root /sec_storage
++        chmod 0600 /sec_storage
+         chcon u:object_r:teecd_data_file:s0 /sec_storage
+     fi
+ fi
+@@ -1035,7 +1033,7 @@
+         -e razer/cheryl ; then
+     setprop media.settings.xml "/vendor/etc/media_profiles_vendor.xml"
+ fi
+-resetprop_phh service.adb.root 0
++# resetprop_phh service.adb.root 0
+ 
+ # This is for Samsung Galaxy devices with HBM FOD
+ # On those devices, a magic Layer usageBits switches to "mask_brightness"
+@@ -1302,3 +1300,34 @@
+     chcon -h u:object_r:vendor_configs_file:s0 /vendor/etc/seccomp_policy/samsung.software.media.c2-base-policy
+     chmod 644 /vendor/etc/seccomp_policy/samsung.software.media.c2-base-policy
+ fi
++
++# Early FUSE-BPF override before vold/MediaProvider start on kernels < 5.4
++if [ ! -f /sys/fs/fuse/features/fuse_bpf ]; then
++    setprop persist.sys.fuse.bpf.override false
++fi
++
++# Kirin 970 / EMUI 9.1 runtime fixes (display latch, gnss spam, sensor/ar perms, SmartAE AE fix, USB gadget)
++if getprop ro.hardware | grep -qE '(kirin970|hi3670)' || getprop persist.sys.overlay.huawei | grep -iq 'true'; then
++    setprop debug.sf.latch_unsignaled 1
++    if [ -f /vendor/bin/gnss_watchlssd_thirdparty ]; then
++        mount -o bind /mnt/phh/empty /vendor/bin/gnss_watchlssd_thirdparty || true
++    fi
++    [ -e /sys/class/sensors/rpc_sensor/rpc_motion_req ] && chown system:system /sys/class/sensors/rpc_sensor/rpc_motion_req
++    if [ -e /dev/ar ]; then
++        chmod 0644 /dev/ar
++        chown system:system /dev/ar
++    fi
++    if [ -f /system/phh/libSmartAE.so ] && [ -f /vendor/lib64/libSmartAE.so ]; then
++        cp -f /system/phh/libSmartAE.so /mnt/phh/_vendor_lib64_libSmartAE.so
++        chown 0:0 /mnt/phh/_vendor_lib64_libSmartAE.so
++        chmod 0644 /mnt/phh/_vendor_lib64_libSmartAE.so
++        chcon u:object_r:vendor_file:s0 /mnt/phh/_vendor_lib64_libSmartAE.so
++        mount -o bind /mnt/phh/_vendor_lib64_libSmartAE.so /vendor/lib64/libSmartAE.so || true
++    fi
++    usb_cfg="$(getprop persist.sys.usb.config)"
++    if [ -z "$usb_cfg" ] || [ "$usb_cfg" = "manufacture,adb" ]; then
++        setprop persist.sys.usb.config mtp,adb
++    fi
++    setprop sys.usb.configfs 1
++    [ -e /dev/block/sdd19 ] && chcon u:object_r:misc_block_device:s0 /dev/block/sdd19 || true
++fi

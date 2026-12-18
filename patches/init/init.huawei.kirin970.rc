@@ -1,0 +1,55 @@
+on init
+    # mount secure storage partition for teeos before early_hal teecd starts
+    # (/vendor/etc/init/init.tee.rc uses /dev/block/bootdevice which is not created yet)
+    mount ext4 /dev/block/by-name/secure_storage /sec_storage nosuid nodev noatime wait crypt discard,auto_da_alloc,mblk_io_submit,data=journal,context=u:object_r:teecd_data_file:s0
+    chown root root /sec_storage
+    chmod 600 /sec_storage
+
+on boot
+    setprop ro.connectivity.chiptype ${ro.boot.odm.conn.chiptype}
+    setprop ro.connectivity.sub_chiptype ${ro.boot.odm.conn.schiptype}
+    setprop hilog.tag I
+    mkdir /data/misc/hwpush 0770 system system
+    restorecon_recursive /data/misc/hwpush
+    mkdir /data/log/bt 0775 bluetooth bluetooth
+    mkdir /data/log/tee 0770 root system
+    chmod 0660 /dev/nxp_smartpa_dev
+    chown media media /dev/nxp_smartpa_dev
+
+on post-fs-data
+    mkdir /data/systemfeature 0770 system system
+    restorecon_recursive /data/systemfeature
+    mkdir /data/systemfeature/systemfeature 0770 system system
+    restorecon_recursive /data/systemfeature/systemfeature
+    mkdir /data/misc/hwpki 0770 system system
+    restorecon_recursive /data/misc/hwpki
+    mkdir /data/misc/hsm 0770 system system
+    restorecon_recursive /data/misc/hsm
+    mkdir /data/sec_storage_data 0700 system system
+    restorecon /data/sec_storage_data
+    mkdir /data/sec_storage_data_users 0700 system system
+    restorecon /data/sec_storage_data_users
+
+on load-bpf-programs
+    exec u:r:phhsu_daemon:s0 root root -- /system/bin/mount -o bind /system/phh/libnetd_resolv.so /apex/com.android.tethering/lib64/libnetd_resolv.so
+
+service vendor.drm-widevine-hal-1-1 /vendor/preavs/bin/hw/android.hardware.drm@1.1-service.widevine
+    interface android.hardware.drm@1.1::ICryptoFactory widevine
+    interface android.hardware.drm@1.1::IDrmFactory widevine
+    class hal
+    user media
+    group media mediadrm drmrpc
+    ioprio rt 4
+    writepid /dev/cpuset/foreground/tasks /dev/stune/foreground/tasks
+    setenv LD_LIBRARY_PATH /apex/com.android.runtime/lib/bionic:/vendor/preavs/lib:/vendor/wv_lib:/apex/com.android.vndk.v28/lib:/system/phh/widevine_lib
+
+service system.audio-hal-bridge /system/bin/hw/android.hardware.audio@5.0-bridge
+    interface android.hardware.audio@5.0::IDevicesFactory default
+    interface android.hardware.audio.effect@5.0::IEffectsFactory default
+    class hal
+    user audioserver
+    group audio system
+    capabilities SYS_NICE
+    rlimit rtprio 10 10
+    ioprio rt 4
+    onrestart restart audioserver

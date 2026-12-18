@@ -1,0 +1,30 @@
+--- a/system/etc/seccomp_policy/mediacodec.policy
++++ b/system/etc/seccomp_policy/mediacodec.policy
+@@ -57,8 +57,24 @@
+ fstatat64: 1
+ ugetrlimit: 1
+ getdents64: 1
+-getrandom: 1
+ 
+-@include /system/etc/seccomp_policy/crash_dump.arm.policy
+ 
+-@include /system/etc/seccomp_policy/code_coverage.arm.policy
++
++# Flattened from crash_dump.arm.policy
++sigreturn: 1
++getpid: 1
++getppid: 1
++gettid: 1
++recvmsg: 1
++recvfrom: 1
++setsockopt: 1
++sysinfo: 1
++uname: 1
++process_vm_readv: 1
++tgkill: 1
++rt_sigaction: 1
++rt_tgsigqueueinfo: 1
++geteuid32: 1
++getgid32: 1
++getegid32: 1
++getgroups32: 1

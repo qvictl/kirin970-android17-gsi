@@ -1,0 +1,23 @@
+# Build artifacts & compiled binaries (never commit proprietary or built binaries)
+*.o
+*.so
+*.a
+*.elf
+*.bin
+*.img
+*.img.xz
+*.apk
+*.apex
+*.capex
+*.jar
+src/audio-hidl5-to-4-bridge/android.hardware.audio@5.0-bridge
+
+# Working directories & sysroot pulls
+work/
+out/
+build/
+sysroot/
+deps/
+__pycache__/
+*.pyc
+.DS_Store

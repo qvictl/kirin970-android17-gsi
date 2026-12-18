@@ -1,0 +1,35 @@
+--- a/system/bin/vndk-detect
++++ b/system/bin/vndk-detect
+@@ -1,6 +1,7 @@
+ #!/system/bin/sh
+ 
+-grep -oE 'init_[0-9_]+' /vendor/etc/selinux/nonplat_sepolicy.cil | \
++cat /vendor/etc/selinux/nonplat_sepolicy.cil /vendor/etc/selinux/vendor_sepolicy.cil 2>/dev/null | \
++	grep -oE 'init_[0-9_]+' | \
+ 	uniq | \
+ 	sort -n | \
+ 	head -n 1 | \
+@@ -9,11 +10,21 @@
+ 	setprop persist.sys.vndk $version
+ done
+ 
+-# fallback for Android 10+ vendors without nonplat_sepolicy.cil
++# fallback for vendors without nonplat_sepolicy.cil or with ro.vndk.version in default.prop/odm
+ if [ -z "$(getprop persist.sys.vndk)" ]; then
+-	vndk_version=$(grep -m1 '^ro\.vndk\.version=' /vendor/build.prop 2>/dev/null | cut -d= -f2)
++	vndk_version=""
++	for pf in /vendor/build.prop /vendor/default.prop /odm/etc/build.prop; do
++		vndk_version=$(grep -m1 '^ro\.vndk\.version=' "$pf" 2>/dev/null | cut -d= -f2)
++		[ -n "$vndk_version" ] && break
++	done
+ 	if [ -z "$vndk_version" ]; then
+ 		vndk_version=$(grep -m1 '^ro\.vendor\.build\.version\.sdk=' /vendor/build.prop 2>/dev/null | cut -d= -f2)
++	fi
++	if [ -z "$vndk_version" ]; then
++		vndk_version=$(getprop ro.vndk.version)
++	fi
++	if [ -z "$vndk_version" ] && [ -f /vendor/etc/selinux/plat_sepolicy_vers.txt ]; then
++		vndk_version=$(sed -E 's/^([0-9]+).*/\1/' /vendor/etc/selinux/plat_sepolicy_vers.txt 2>/dev/null)
+ 	fi
+ 	if [ -n "$vndk_version" ]; then
+ 		setprop persist.sys.vndk "$vndk_version"
